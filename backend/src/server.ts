@@ -4,11 +4,11 @@ import express, { Request, Response } from "express";
 import Redis from "ioredis";
 import { Pool } from "pg";
 
-const PORT = Number(process.env.PORT) || 5000;
+const PORT = Number(process.env.PORT) || 4000;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || "*";
 const DATABASE_URL =
   process.env.DATABASE_URL ||
-  "postgresql://kantahub_user:secretpassword@localhost:5432/kantahub";
+  "postgresql://kantahub_user:secretpassword@localhost:5433/kantahub";
 const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
 
 // PostgreSQL connection pool (reuses TCP connections across requests)
