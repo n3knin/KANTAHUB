@@ -7,8 +7,8 @@
 ## 1. Current Phase & Active Step
 
 - **Current Phase:** Phase 1 — Local Foundation & Docker Data Layer
-- **Active Step:** Waiting for **Docker Desktop** setup & verification (`docker compose up -d` for Postgres 16 + Redis 7)
-- **Next Approved Task (Pending Permission):** Step 2 of Phase 1 — Scaffold `backend/` starter (`package.json`, `tsconfig.json`, `.env.example`, `src/server.ts` with `GET /api/v1/health`)
+- **Active Step:** Backend starter created — install dependencies (`npm install`), copy `.env.example` to `.env`, and verify `GET /api/v1/health`
+- **Next Approved Task (Pending Permission):** Phase 1 Step 3 — PostgreSQL schema (`pg_trgm`, `songs`, `rooms`, `room_history`) + starter seed dataset
 
 ---
 
@@ -20,7 +20,7 @@
 | **Node.js** | `v22.16.0` (Installed) | Ready for backend & frontend |
 | **npm** | `10.9.2` (Installed) | Ready |
 | **Git** | `2.49.0.windows.1` (Installed) | Branch `main` initialized; no `origin` remote linked yet |
-| **Docker Desktop** | Not detected yet in `PATH` | Needed to run `db` (Postgres 16) and `redis` (Redis 7) containers |
+| **Docker Desktop** | Running (WSL 2 + Ubuntu) | `kantahub-postgres` & `kantahub-redis` verified `healthy` |
 
 ---
 
@@ -41,8 +41,8 @@
 
 ### Phase 1: Local Foundation & Docker Data Layer
 - [x] Create `.gitignore` and `docker-compose.yml` (`db`, `redis`)
-- [ ] Verify Docker Desktop running (`docker compose up -d` & `docker compose ps` both `healthy`)
-- [ ] Initialize `backend/` (TypeScript + Express + `pg` + `ioredis`) & `GET /api/v1/health`
+- [x] Verify Docker Desktop running (`docker compose up -d` & `docker compose ps` both `healthy`)
+- [ ] Initialize `backend/` (TypeScript + Express + `pg` + `ioredis`) & verify `GET /api/v1/health`
 - [ ] Create PostgreSQL schema migration (`pg_trgm`, `songs`, `rooms`, `room_history`)
 - [ ] Seed initial 50–100 embeddable Pinoy & International YouTube karaoke tracks
 - [ ] Implement REST endpoints (`GET /api/v1/songs`, `GET /api/v1/songs/:id`, `POST /api/v1/rooms/create`, `GET /api/v1/rooms/:code/verify`)

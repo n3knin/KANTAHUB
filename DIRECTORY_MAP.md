@@ -26,16 +26,16 @@
 
 ```text
 KANTAHUB/
-├── backend/                     [PLANNED — Phase 1/2] Node.js + TypeScript + Express + Socket.io
+├── backend/                     [EXISTS] Node.js + TypeScript + Express API
 │   ├── Dockerfile               [PLANNED — Phase 4]
-│   ├── package.json             [PLANNED — Phase 1]
-│   ├── tsconfig.json            [PLANNED — Phase 1]
-│   ├── .env.example             [PLANNED — Phase 1]
+│   ├── package.json             [EXISTS] Backend dependencies & scripts (dev, build, start)
+│   ├── tsconfig.json            [EXISTS] TypeScript compiler settings
+│   ├── .env.example             [EXISTS] Safe environment variable template (copy to .env locally)
 │   └── src/
-│       ├── server.ts            [PLANNED — Phase 1] Express + HTTP + Socket.io entry point
-│       ├── config/              [PLANNED — Phase 1] Postgres & Redis client connections
+│       ├── server.ts            [EXISTS] Express entry point with GET /api/v1/health (Postgres + Redis check)
+│       ├── config/              [PLANNED — Phase 1] Postgres & Redis client modules
 │       ├── db/                  [PLANNED — Phase 1] SQL schema migrations & karaoke seed script
-│       ├── routes/              [PLANNED — Phase 1] REST API (/health, /songs, /rooms)
+│       ├── routes/              [PLANNED — Phase 1] REST API (/songs, /rooms)
 │       └── sockets/             [PLANNED — Phase 2] Socket.io room & FIFO queue handlers
 │
 ├── frontend/                    [PLANNED — Phase 3] Vite + React + TypeScript + Tailwind CSS
