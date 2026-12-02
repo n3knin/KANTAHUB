@@ -7,8 +7,8 @@
 ## 1. Current Phase & Active Step
 
 - **Current Phase:** Phase 1 — Local Foundation & Docker Data Layer
-- **Active Step:** Backend starter created — install dependencies (`npm install`), copy `.env.example` to `.env`, and verify `GET /api/v1/health`
-- **Next Approved Task (Pending Permission):** Phase 1 Step 3 — PostgreSQL schema (`pg_trgm`, `songs`, `rooms`, `room_history`) + starter seed dataset
+- **Active Step:** `GET /api/v1/health` verified (`postgres: "up"`, `redis: "up"` on `localhost:4000`)
+- **Next Approved Task (Pending Permission):** Phase 1 Step 3 — PostgreSQL schema (`pg_trgm`, `songs`, `rooms`, `room_history`), starter karaoke seed data, and `GET /api/v1/songs` search endpoint
 
 ---
 
@@ -32,7 +32,9 @@
   - Confirmed **Web App** (Host TV + Mobile QR Remote) & **YouTube-first lyrics**.
 - [x] **Git Ignore Created** ([`.gitignore`](file:///c:/laragon/www/KANTAHUB/.gitignore))
 - [x] **Docker Data Layer Configured** ([`docker-compose.yml`](file:///c:/laragon/www/KANTAHUB/docker-compose.yml))
-  - Configured `postgres:16-alpine` (`kantahub-postgres`, port `5432`) and `redis:7-alpine` (`kantahub-redis`, port `6379`) with persistent volumes and healthchecks.
+  - Configured `postgres:16-alpine` (`kantahub-postgres`, host port `5433` $\to$ `5432`) and `redis:7-alpine` (`kantahub-redis`, port `6379`) with persistent volumes and healthchecks.
+- [x] **Backend Starter Verified** ([`backend/src/server.ts`](file:///c:/laragon/www/KANTAHUB/backend/src/server.ts))
+  - Express + TypeScript running on port `4000`; `GET /api/v1/health` verified `"status": "ok"` (`postgres: "up"`, `redis: "up"`).
 - [x] **Project Governance & Agent Customizations Created** (`AGENT_CONTEXT.md`, `PROJECT_STATE.md`, `DIRECTORY_MAP.md`, `.agents/rules/kantahub-rules.md`, and `.agents/skills/*`)
 
 ---
@@ -42,7 +44,7 @@
 ### Phase 1: Local Foundation & Docker Data Layer
 - [x] Create `.gitignore` and `docker-compose.yml` (`db`, `redis`)
 - [x] Verify Docker Desktop running (`docker compose up -d` & `docker compose ps` both `healthy`)
-- [ ] Initialize `backend/` (TypeScript + Express + `pg` + `ioredis`) & verify `GET /api/v1/health`
+- [x] Initialize `backend/` (TypeScript + Express + `pg` + `ioredis`) & verify `GET /api/v1/health`
 - [ ] Create PostgreSQL schema migration (`pg_trgm`, `songs`, `rooms`, `room_history`)
 - [ ] Seed initial 50–100 embeddable Pinoy & International YouTube karaoke tracks
 - [ ] Implement REST endpoints (`GET /api/v1/songs`, `GET /api/v1/songs/:id`, `POST /api/v1/rooms/create`, `GET /api/v1/rooms/:code/verify`)
