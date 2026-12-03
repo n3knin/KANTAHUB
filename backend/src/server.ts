@@ -1,31 +1,10 @@
 import "dotenv/config";
 import cors from "cors";
 import express, { Request, Response } from "express";
-import Redis from "ioredis";
-import { Pool } from "pg";
+import { closeClients, pgPool, redis } from "./config/clients";
 
 const PORT = Number(process.env.PORT) || 4000;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || "*";
-const DATABASE_URL =
-  process.env.DATABASE_URL ||
-  "postgresql://kantahub_user:secretpassword@localhost:5433/kantahub";
-const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
-
-// PostgreSQL connection pool (reuses TCP connections across requests)
-const pgPool = new Pool({
-  connectionString: DATABASE_URL,
-  connectionTimeoutMillis: 3000,
-});
-
-// Redis client (prevent unhandled 'error' events from crashing the server)
-const redis = new Redis(REDIS_URL, {
-  connectTimeout: 3000,
-  maxRetriesPerRequest: 1,
-});
-
-redis.on("error", (err) => {
-  console.error("[redis] connection error:", err.message);
-});
 
 const app = express();
 app.use(cors({ origin: CORS_ORIGIN }));
@@ -76,7 +55,7 @@ const server = app.listen(PORT, () => {
 async function shutdown(signal: string): Promise<void> {
   console.log(`\n[api] Received ${signal}, closing connections...`);
   server.close();
-  await Promise.allSettled([pgPool.end(), redis.quit()]);
+  await closeClients();
   process.exit(0);
 }
 

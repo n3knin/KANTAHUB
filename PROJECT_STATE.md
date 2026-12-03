@@ -7,20 +7,20 @@
 ## 1. Current Phase & Active Step
 
 - **Current Phase:** Phase 1 — Local Foundation & Docker Data Layer
-- **Active Step:** `GET /api/v1/health` verified (`postgres: "up"`, `redis: "up"` on `localhost:4000`)
-- **Next Approved Task (Pending Permission):** Phase 1 Step 3 — PostgreSQL schema (`pg_trgm`, `songs`, `rooms`, `room_history`), starter karaoke seed data, and `GET /api/v1/songs` search endpoint
+- **Active Step:** Schema (`schema.sql`) & seeder (`seed.ts`) created — ready to run `npm run db:seed` in `backend/` and verify tables + rows in Postgres
+- **Next Approved Task (Pending Permission):** Phase 1 Step 4 — REST endpoints (`GET /api/v1/songs`, `GET /api/v1/songs/:id`, `POST /api/v1/rooms/create`, `GET /api/v1/rooms/:code/verify`)
 
 ---
 
 ## 2. Local Environment Snapshot
 
-| Tool | Observed Status | Notes |
-| :--- | :--- | :--- |
-| **OS** | Windows | Workspace at `C:\laragon\www\KANTAHUB` |
-| **Node.js** | `v22.16.0` (Installed) | Ready for backend & frontend |
-| **npm** | `10.9.2` (Installed) | Ready |
-| **Git** | `2.49.0.windows.1` (Installed) | Branch `main` initialized; no `origin` remote linked yet |
-| **Docker Desktop** | Running (WSL 2 + Ubuntu) | `kantahub-postgres` & `kantahub-redis` verified `healthy` |
+| Tool               | Observed Status                | Notes                                                     |
+| :----------------- | :----------------------------- | :-------------------------------------------------------- |
+| **OS**             | Windows                        | Workspace at `C:\laragon\www\KANTAHUB`                    |
+| **Node.js**        | `v22.16.0` (Installed)         | Ready for backend & frontend                              |
+| **npm**            | `10.9.2` (Installed)           | Ready                                                     |
+| **Git**            | `2.49.0.windows.1` (Installed) | Branch `main` initialized; no `origin` remote linked yet  |
+| **Docker Desktop** | Running (WSL 2 + Ubuntu)       | `kantahub-postgres` & `kantahub-redis` verified `healthy` |
 
 ---
 
@@ -42,6 +42,7 @@
 ## 4. Roadmap Checklist
 
 ### Phase 1: Local Foundation & Docker Data Layer
+
 - [x] Create `.gitignore` and `docker-compose.yml` (`db`, `redis`)
 - [x] Verify Docker Desktop running (`docker compose up -d` & `docker compose ps` both `healthy`)
 - [x] Initialize `backend/` (TypeScript + Express + `pg` + `ioredis`) & verify `GET /api/v1/health`
@@ -50,17 +51,20 @@
 - [ ] Implement REST endpoints (`GET /api/v1/songs`, `GET /api/v1/songs/:id`, `POST /api/v1/rooms/create`, `GET /api/v1/rooms/:code/verify`)
 
 ### Phase 2: WebSockets & Redis FIFO Engine
+
 - [ ] Set up Socket.io server with room channels & `host_token` validation
 - [ ] Implement Redis FIFO reservation queue (`reserve_song`, `cancel_reservation`, `next`, `vote_skip`)
 - [ ] Implement soundboard FX broadcast (`trigger_fx` $\to$ `play_sound_fx` to host)
 - [ ] Test multi-client WebSocket flow via automated/CLI test script
 
 ### Phase 3: Web Clients (Host TV & Mobile Remote)
+
 - [ ] Initialize `frontend/` (Vite + React + TypeScript + Tailwind CSS)
 - [ ] Build Host TV view (YouTube player, QR code, Now Singing banner, FIFO ticker, soundboard audio)
 - [ ] Build Mobile Remote view (nickname `localStorage`, search, Reserve button, queue status, cancel own song, FX buttons)
 
 ### Phase 4: Cloud & DevOps Deployment (Docker $\to$ AWS EC2)
+
 - [ ] Write production `Dockerfile`s for `backend/` and `frontend/` + add `api` & `web` to `docker-compose.yml`
 - [ ] Verify full stack locally with `docker compose up --build`
 - [ ] Provision AWS EC2 (Ubuntu), configure Security Groups (`22`, `80`, `443`) & swap space

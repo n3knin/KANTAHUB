@@ -7,18 +7,18 @@
 
 ## Root (`C:\laragon\www\KANTAHUB`)
 
-| Path | Status | Description |
-| :--- | :---: | :--- |
-| `KANTAHUB_PROJECT.md` | **[EXISTS]** | Full system blueprint, DB schema, Redis structures, WebSocket contract, Docker/Nginx configs, and roadmap. |
-| `AGENT_CONTEXT.md` | **[EXISTS]** | Agent context, frozen domain invariants, and strict Do / Do-Not rules. |
-| `PROJECT_STATE.md` | **[EXISTS]** | Live progress tracker, local environment snapshot, completed tasks, and next approved step. |
-| `DIRECTORY_MAP.md` | **[EXISTS]** | This file—canonical map of existing and planned repository structure. |
-| `.agents/rules/kantahub-rules.md` | **[EXISTS]** | Workspace rules automatically loaded by Antigravity (safety, scope, invariants). |
-| `.agents/skills/fifo-queue-operations/SKILL.md` | **[EXISTS]** | Skill playbook for Redis FIFO reservation queue, `host_token`, and `guest_id` rules. |
-| `.agents/skills/docker-local-verification/SKILL.md` | **[EXISTS]** | Skill playbook for starting, inspecting, and debugging Docker Compose containers. |
-| `.agents/skills/incremental-feature-execution/SKILL.md` | **[EXISTS]** | Skill playbook for step-by-step cloud upskilling execution & doc syncing. |
-| `.gitignore` | **[EXISTS]** | Git exclusion rules (`node_modules/`, `dist/`, `.env`, logs, OS/IDE files). |
-| `docker-compose.yml` | **[EXISTS]** | Currently runs `db` (PostgreSQL 16) and `redis` (Redis 7) with persistent volumes and healthchecks. |
+| Path                                                    |    Status    | Description                                                                                                |
+| :------------------------------------------------------ | :----------: | :--------------------------------------------------------------------------------------------------------- |
+| `KANTAHUB_PROJECT.md`                                   | **[EXISTS]** | Full system blueprint, DB schema, Redis structures, WebSocket contract, Docker/Nginx configs, and roadmap. |
+| `AGENT_CONTEXT.md`                                      | **[EXISTS]** | Agent context, frozen domain invariants, and strict Do / Do-Not rules.                                     |
+| `PROJECT_STATE.md`                                      | **[EXISTS]** | Live progress tracker, local environment snapshot, completed tasks, and next approved step.                |
+| `DIRECTORY_MAP.md`                                      | **[EXISTS]** | This file—canonical map of existing and planned repository structure.                                      |
+| `.agents/rules/kantahub-rules.md`                       | **[EXISTS]** | Workspace rules automatically loaded by Antigravity (safety, scope, invariants).                           |
+| `.agents/skills/fifo-queue-operations/SKILL.md`         | **[EXISTS]** | Skill playbook for Redis FIFO reservation queue, `host_token`, and `guest_id` rules.                       |
+| `.agents/skills/docker-local-verification/SKILL.md`     | **[EXISTS]** | Skill playbook for starting, inspecting, and debugging Docker Compose containers.                          |
+| `.agents/skills/incremental-feature-execution/SKILL.md` | **[EXISTS]** | Skill playbook for step-by-step cloud upskilling execution & doc syncing.                                  |
+| `.gitignore`                                            | **[EXISTS]** | Git exclusion rules (`node_modules/`, `dist/`, `.env`, logs, OS/IDE files).                                |
+| `docker-compose.yml`                                    | **[EXISTS]** | Currently runs `db` (PostgreSQL 16) and `redis` (Redis 7) with persistent volumes and healthchecks.        |
 
 ---
 
@@ -33,8 +33,11 @@ KANTAHUB/
 │   ├── .env.example             [EXISTS] Safe environment variable template (copy to .env locally)
 │   └── src/
 │       ├── server.ts            [EXISTS] Express entry point with GET /api/v1/health (Postgres + Redis check)
-│       ├── config/              [PLANNED — Phase 1] Postgres & Redis client modules
-│       ├── db/                  [PLANNED — Phase 1] SQL schema migrations & karaoke seed script
+│       ├── config/              [EXISTS]
+│       │   └── clients.ts       [EXISTS] Shared PostgreSQL Pool & Redis client instances
+│       ├── db/                  [EXISTS]
+│       │   ├── schema.sql       [EXISTS] pg_trgm extension, songs, rooms, room_history tables & GIN indexes
+│       │   └── seed.ts          [EXISTS] Idempotent schema runner & starter karaoke catalog seeder
 │       ├── routes/              [PLANNED — Phase 1] REST API (/songs, /rooms)
 │       └── sockets/             [PLANNED — Phase 2] Socket.io room & FIFO queue handlers
 │
