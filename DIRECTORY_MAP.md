@@ -38,7 +38,15 @@ KANTAHUB/
 │       ├── db/                  [EXISTS]
 │       │   ├── schema.sql       [EXISTS] pg_trgm extension, songs, rooms, room_history tables & GIN indexes
 │       │   └── seed.ts          [EXISTS] Idempotent schema runner & starter karaoke catalog seeder
-│       ├── routes/              [PLANNED — Phase 1] REST API (/songs, /rooms)
+│       ├── services/            [EXISTS]
+│       │   ├── songService.ts   [EXISTS] PostgreSQL song search (pg_trgm) & get-by-ID
+│       │   └── roomService.ts   [EXISTS] Room creation, host_token generation, Redis state init & verify
+│       ├── controllers/         [EXISTS]
+│       │   ├── songController.ts [EXISTS] Request validation & HTTP responses for /songs
+│       │   └── roomController.ts [EXISTS] Request validation & HTTP responses for /rooms
+│       ├── routes/              [EXISTS]
+│       │   ├── songs.ts         [EXISTS] /api/v1/songs routes
+│       │   └── rooms.ts         [EXISTS] /api/v1/rooms routes
 │       └── sockets/             [PLANNED — Phase 2] Socket.io room & FIFO queue handlers
 │
 ├── frontend/                    [PLANNED — Phase 3] Vite + React + TypeScript + Tailwind CSS

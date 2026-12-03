@@ -2,6 +2,8 @@ import "dotenv/config";
 import cors from "cors";
 import express, { Request, Response } from "express";
 import { closeClients, pgPool, redis } from "./config/clients";
+import roomRoutes from "./routes/rooms";
+import songRoutes from "./routes/songs";
 
 const PORT = Number(process.env.PORT) || 4000;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || "*";
@@ -45,6 +47,9 @@ app.get("/api/v1/health", async (_req: Request, res: Response) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+app.use("/api/v1/songs", songRoutes);
+app.use("/api/v1/rooms", roomRoutes);
 
 const server = app.listen(PORT, () => {
   console.log(`[api] KantaHub server listening on http://localhost:${PORT}`);

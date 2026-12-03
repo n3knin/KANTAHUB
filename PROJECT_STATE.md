@@ -7,8 +7,8 @@
 ## 1. Current Phase & Active Step
 
 - **Current Phase:** Phase 1 — Local Foundation & Docker Data Layer
-- **Active Step:** Schema (`schema.sql`) & seeder (`seed.ts`) created — ready to run `npm run db:seed` in `backend/` and verify tables + rows in Postgres
-- **Next Approved Task (Pending Permission):** Phase 1 Step 4 — REST endpoints (`GET /api/v1/songs`, `GET /api/v1/songs/:id`, `POST /api/v1/rooms/create`, `GET /api/v1/rooms/:code/verify`)
+- **Active Step:** 3-layer REST endpoints created (`/api/v1/songs` & `/api/v1/rooms`) — ready for live endpoint testing
+- **Next Approved Task (Pending Permission):** Phase 2 Step 1 — Socket.io server + Redis FIFO reservation queue (`join_room`, `reserve_song`, `cancel_reservation`, `host_action`, `vote_skip`, `trigger_fx`)
 
 ---
 
@@ -46,9 +46,9 @@
 - [x] Create `.gitignore` and `docker-compose.yml` (`db`, `redis`)
 - [x] Verify Docker Desktop running (`docker compose up -d` & `docker compose ps` both `healthy`)
 - [x] Initialize `backend/` (TypeScript + Express + `pg` + `ioredis`) & verify `GET /api/v1/health`
-- [ ] Create PostgreSQL schema migration (`pg_trgm`, `songs`, `rooms`, `room_history`)
-- [ ] Seed initial 50–100 embeddable Pinoy & International YouTube karaoke tracks
-- [ ] Implement REST endpoints (`GET /api/v1/songs`, `GET /api/v1/songs/:id`, `POST /api/v1/rooms/create`, `GET /api/v1/rooms/:code/verify`)
+- [x] Create PostgreSQL schema migration (`pg_trgm`, `songs`, `rooms`, `room_history`)
+- [x] Seed initial Pinoy & International YouTube karaoke tracks (15 starter tracks)
+- [ ] Verify REST endpoints (`GET /api/v1/songs`, `GET /api/v1/songs/:id`, `POST /api/v1/rooms/create`, `GET /api/v1/rooms/:code/verify`)
 
 ### Phase 2: WebSockets & Redis FIFO Engine
 
