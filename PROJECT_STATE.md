@@ -6,9 +6,9 @@
 
 ## 1. Current Phase & Active Step
 
-- **Current Phase:** Phase 1 — Local Foundation & Docker Data Layer
-- **Active Step:** 3-layer REST endpoints created (`/api/v1/songs` & `/api/v1/rooms`) — ready for live endpoint testing
-- **Next Approved Task (Pending Permission):** Phase 2 Step 1 — Socket.io server + Redis FIFO reservation queue (`join_room`, `reserve_song`, `cancel_reservation`, `host_action`, `vote_skip`, `trigger_fx`)
+- **Current Phase:** Phase 2 — WebSockets & Redis FIFO Engine
+- **Active Step:** Socket.io attached to `server.ts` with `join_room` / `room_sync` / `room_stats` — install `socket.io` + `socket.io-client` and test connection
+- **Next Approved Task (Pending Permission):** Phase 2 Step 2 — Redis FIFO queue service (`reserve_song`, `cancel_reservation`, `host_action`, `vote_skip`, `trigger_fx`) + multi-client Socket.io test script
 
 ---
 
@@ -52,7 +52,7 @@
 
 ### Phase 2: WebSockets & Redis FIFO Engine
 
-- [ ] Set up Socket.io server with room channels & `host_token` validation
+- [x] Set up Socket.io server with room channels, `join_room`, `room_sync`, & `host_token` validation
 - [ ] Implement Redis FIFO reservation queue (`reserve_song`, `cancel_reservation`, `next`, `vote_skip`)
 - [ ] Implement soundboard FX broadcast (`trigger_fx` $\to$ `play_sound_fx` to host)
 - [ ] Test multi-client WebSocket flow via automated/CLI test script

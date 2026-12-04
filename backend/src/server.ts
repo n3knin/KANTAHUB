@@ -1,9 +1,12 @@
 import "dotenv/config";
+import http from "node:http";
 import cors from "cors";
 import express, { Request, Response } from "express";
+import { Server } from "socket.io";
 import { closeClients, pgPool, redis } from "./config/clients";
 import roomRoutes from "./routes/rooms";
 import songRoutes from "./routes/songs";
+import { registerRoomHandlers } from "./sockets/roomHandlers";
 
 const PORT = Number(process.env.PORT) || 4000;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || "*";
@@ -51,15 +54,28 @@ app.get("/api/v1/health", async (_req: Request, res: Response) => {
 app.use("/api/v1/songs", songRoutes);
 app.use("/api/v1/rooms", roomRoutes);
 
-const server = app.listen(PORT, () => {
+// Wrap Express in a raw HTTP server so Socket.io can share the same port
+const httpServer = http.createServer(app);
+
+const io = new Server(httpServer, {
+  cors: {
+    origin: CORS_ORIGIN,
+  },
+});
+
+registerRoomHandlers(io);
+
+httpServer.listen(PORT, () => {
   console.log(`[api] KantaHub server listening on http://localhost:${PORT}`);
   console.log(`[api] Health check: http://localhost:${PORT}/api/v1/health`);
+  console.log(`[socket] Socket.io ready on ws://localhost:${PORT}`);
 });
 
 // Graceful shutdown on Ctrl+C or container stop
 async function shutdown(signal: string): Promise<void> {
   console.log(`\n[api] Received ${signal}, closing connections...`);
-  server.close();
+  io.close();
+  httpServer.close();
   await closeClients();
   process.exit(0);
 }

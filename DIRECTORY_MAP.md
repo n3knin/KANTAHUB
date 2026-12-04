@@ -47,7 +47,8 @@ KANTAHUB/
 │       ├── routes/              [EXISTS]
 │       │   ├── songs.ts         [EXISTS] /api/v1/songs routes
 │       │   └── rooms.ts         [EXISTS] /api/v1/rooms routes
-│       └── sockets/             [PLANNED — Phase 2] Socket.io room & FIFO queue handlers
+│       └── sockets/             [EXISTS]
+│           └── roomHandlers.ts  [EXISTS] Socket.io join_room, room_sync, room_stats & disconnect handlers
 │
 ├── frontend/                    [PLANNED — Phase 3] Vite + React + TypeScript + Tailwind CSS
 │   ├── Dockerfile               [PLANNED — Phase 4]
