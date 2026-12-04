@@ -1,21 +1,20 @@
 import { Server, Socket } from "socket.io";
-import { pgPool, redis } from "../config/clients";
 import {
   advanceToNextSong,
   cancelReservation,
   castVoteSkip,
   getRoomSnapshot,
+  getSkipCount,
   reserveSong,
   setPlaybackState,
 } from "../services/queueService";
 import {
   normalizeRoomCode,
-  roomSkipVotesKey,
-  roomStateKey,
+  updateActiveUsers,
+  validateHostToken,
   verifyRoom,
 } from "../services/roomService";
 
-const ROOM_TTL_SECONDS = 60 * 60 * 24;
 const ALLOWED_FX = new Set(["applause", "cheer", "airhorn"]);
 
 export interface JoinRoomPayload {
@@ -61,42 +60,6 @@ interface SocketSessionData {
   role?: "guest" | "host";
   userName?: string;
   guestId?: string;
-}
-
-async function validateHostToken(
-  roomCode: string,
-  hostToken: string
-): Promise<boolean> {
-  if (!hostToken) return false;
-
-  const stateKey = roomStateKey(roomCode);
-  const cachedToken = await redis.hget(stateKey, "host_token");
-  if (cachedToken) {
-    return cachedToken === hostToken;
-  }
-
-  // Fallback to PostgreSQL if Redis state expired or restarted, then re-warm Redis
-  const result = await pgPool.query<{ host_token: string }>(
-    `SELECT host_token FROM rooms WHERE room_code = $1 AND is_active = TRUE`,
-    [roomCode]
-  );
-  const dbToken = result.rows[0]?.host_token;
-  if (!dbToken || dbToken !== hostToken) {
-    return false;
-  }
-
-  await redis
-    .multi()
-    .hset(stateKey, {
-      current_song: "null",
-      is_playing: "false",
-      active_users: "0",
-      host_token: dbToken,
-    })
-    .expire(stateKey, ROOM_TTL_SECONDS)
-    .exec();
-
-  return true;
 }
 
 function getRoomActiveUserCount(io: Server, roomCode: string): number {
@@ -149,13 +112,7 @@ export function registerRoomHandlers(io: Server): void {
         session.guestId = guestId;
 
         const activeUsers = getRoomActiveUserCount(io, roomCode);
-        const stateKey = roomStateKey(roomCode);
-
-        await redis
-          .multi()
-          .hset(stateKey, "active_users", String(activeUsers))
-          .expire(stateKey, ROOM_TTL_SECONDS)
-          .exec();
+        await updateActiveUsers(roomCode, activeUsers);
 
         const snapshot = await getRoomSnapshot(roomCode);
 
@@ -394,10 +351,9 @@ export function registerRoomHandlers(io: Server): void {
 
       try {
         const activeUsers = getRoomActiveUserCount(io, roomCode);
-        const stateKey = roomStateKey(roomCode);
-        const skipCount = await redis.scard(roomSkipVotesKey(roomCode));
+        await updateActiveUsers(roomCode, activeUsers);
+        const skipCount = await getSkipCount(roomCode);
 
-        await redis.hset(stateKey, "active_users", String(activeUsers));
         io.to(roomCode).emit("room_stats", {
           active_users: activeUsers,
           skip_count: skipCount,

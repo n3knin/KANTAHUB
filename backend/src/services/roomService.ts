@@ -104,3 +104,61 @@ export async function verifyRoom(rawCode: string): Promise<VerifiedRoom | null> 
 
   return result.rows[0] ?? null;
 }
+
+/**
+ * Validates host_token against Redis (falling back to PostgreSQL if Redis expired/restarted).
+ */
+export async function validateHostToken(
+  rawCode: string,
+  hostToken: string
+): Promise<boolean> {
+  const roomCode = normalizeRoomCode(rawCode);
+  if (!roomCode || !hostToken) return false;
+
+  const stateKey = roomStateKey(roomCode);
+  const cachedToken = await redis.hget(stateKey, "host_token");
+  if (cachedToken) {
+    return cachedToken === hostToken;
+  }
+
+  const result = await pgPool.query<{ host_token: string }>(
+    `SELECT host_token FROM rooms WHERE room_code = $1 AND is_active = TRUE`,
+    [roomCode]
+  );
+  const dbToken = result.rows[0]?.host_token;
+  if (!dbToken || dbToken !== hostToken) {
+    return false;
+  }
+
+  await redis
+    .multi()
+    .hset(stateKey, {
+      current_song: "null",
+      is_playing: "false",
+      active_users: "0",
+      host_token: dbToken,
+    })
+    .expire(stateKey, ROOM_TTL_SECONDS)
+    .exec();
+
+  return true;
+}
+
+/**
+ * Updates active_users in the Redis room state Hash and refreshes the 24h TTL.
+ */
+export async function updateActiveUsers(
+  rawCode: string,
+  activeUsers: number
+): Promise<void> {
+  const roomCode = normalizeRoomCode(rawCode);
+  if (!roomCode) return;
+
+  const stateKey = roomStateKey(roomCode);
+  await redis
+    .multi()
+    .hset(stateKey, "active_users", String(activeUsers))
+    .expire(stateKey, ROOM_TTL_SECONDS)
+    .exec();
+}
+

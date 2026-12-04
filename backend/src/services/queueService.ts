@@ -34,6 +34,11 @@ export async function getQueue(roomCode: string): Promise<QueuedSong[]> {
   return rawQueue.map((item) => JSON.parse(item) as QueuedSong);
 }
 
+export async function getSkipCount(rawRoomCode: string): Promise<number> {
+  const code = normalizeRoomCode(rawRoomCode);
+  return redis.scard(roomSkipVotesKey(code));
+}
+
 export async function getRoomSnapshot(roomCode: string): Promise<RoomSnapshot> {
   const code = normalizeRoomCode(roomCode);
   const [stateHash, queue, skipCount] = await Promise.all([
