@@ -7,8 +7,8 @@
 ## 1. Current Phase & Active Step
 
 - **Current Phase:** Phase 2 — WebSockets & Redis FIFO Engine
-- **Active Step:** Socket.io attached to `server.ts` with `join_room` / `room_sync` / `room_stats` — install `socket.io` + `socket.io-client` and test connection
-- **Next Approved Task (Pending Permission):** Phase 2 Step 2 — Redis FIFO queue service (`reserve_song`, `cancel_reservation`, `host_action`, `vote_skip`, `trigger_fx`) + multi-client Socket.io test script
+- **Active Step:** Redis FIFO queue (`queueService.ts`), Socket.io handlers (`roomHandlers.ts`), and `testSocketFlow.ts` created — ready to run `npm run build` & `npm run test:socket`
+- **Next Approved Task (Pending Permission):** Phase 3 Step 1 — Initialize `frontend/` (Vite + React + TypeScript + Tailwind CSS)
 
 ---
 
@@ -53,9 +53,9 @@
 ### Phase 2: WebSockets & Redis FIFO Engine
 
 - [x] Set up Socket.io server with room channels, `join_room`, `room_sync`, & `host_token` validation
-- [ ] Implement Redis FIFO reservation queue (`reserve_song`, `cancel_reservation`, `next`, `vote_skip`)
-- [ ] Implement soundboard FX broadcast (`trigger_fx` $\to$ `play_sound_fx` to host)
-- [ ] Test multi-client WebSocket flow via automated/CLI test script
+- [x] Implement Redis FIFO reservation queue (`reserve_song`, `cancel_reservation`, `next`, `vote_skip`)
+- [x] Implement soundboard FX broadcast (`trigger_fx` $\to$ `play_sound_fx` to host)
+- [ ] Test multi-client WebSocket flow via automated/CLI test script (`npm run test:socket`)
 
 ### Phase 3: Web Clients (Host TV & Mobile Remote)
 

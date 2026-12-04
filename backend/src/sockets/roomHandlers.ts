@@ -1,14 +1,22 @@
 import { Server, Socket } from "socket.io";
 import { pgPool, redis } from "../config/clients";
 import {
+  advanceToNextSong,
+  cancelReservation,
+  castVoteSkip,
+  getRoomSnapshot,
+  reserveSong,
+  setPlaybackState,
+} from "../services/queueService";
+import {
   normalizeRoomCode,
-  roomQueueKey,
   roomSkipVotesKey,
   roomStateKey,
   verifyRoom,
 } from "../services/roomService";
 
 const ROOM_TTL_SECONDS = 60 * 60 * 24;
+const ALLOWED_FX = new Set(["applause", "cheer", "airhorn"]);
 
 export interface JoinRoomPayload {
   room_code: string;
@@ -16,6 +24,36 @@ export interface JoinRoomPayload {
   guest_id?: string;
   role?: "guest" | "host";
   host_token?: string;
+}
+
+interface ReserveSongPayload {
+  room_code: string;
+  song_id: number;
+  singer?: string;
+  guest_id: string;
+}
+
+interface CancelReservationPayload {
+  room_code: string;
+  queue_id: string;
+  guest_id?: string;
+  host_token?: string;
+}
+
+interface HostActionPayload {
+  room_code: string;
+  host_token: string;
+  action: "play" | "pause" | "next";
+}
+
+interface VoteSkipPayload {
+  room_code: string;
+  guest_id: string;
+}
+
+interface TriggerFxPayload {
+  room_code: string;
+  effect: string;
 }
 
 interface SocketSessionData {
@@ -119,33 +157,22 @@ export function registerRoomHandlers(io: Server): void {
           .expire(stateKey, ROOM_TTL_SECONDS)
           .exec();
 
-        const [stateHash, rawQueue, skipCount] = await Promise.all([
-          redis.hgetall(stateKey),
-          redis.lrange(roomQueueKey(roomCode), 0, -1),
-          redis.scard(roomSkipVotesKey(roomCode)),
-        ]);
-
-        const currentSong =
-          stateHash.current_song && stateHash.current_song !== "null"
-            ? JSON.parse(stateHash.current_song)
-            : null;
-
-        const queue = rawQueue.map((item) => JSON.parse(item));
+        const snapshot = await getRoomSnapshot(roomCode);
 
         // Send full snapshot to the device that just joined
         socket.emit("room_sync", {
           room_code: roomCode,
-          current_song: currentSong,
-          is_playing: stateHash.is_playing === "true",
-          queue,
+          current_song: snapshot.current_song,
+          is_playing: snapshot.is_playing,
+          queue: snapshot.queue,
           active_users: activeUsers,
-          skip_count: skipCount,
+          skip_count: snapshot.skip_count,
         });
 
         // Notify everyone in the room of updated user count
         io.to(roomCode).emit("room_stats", {
           active_users: activeUsers,
-          skip_count: skipCount,
+          skip_count: snapshot.skip_count,
         });
 
         console.log(
@@ -155,6 +182,206 @@ export function registerRoomHandlers(io: Server): void {
         console.error("[socket] join_room error:", (err as Error).message);
         socket.emit("room_error", { message: "Failed to join room" });
       }
+    });
+
+    socket.on("reserve_song", async (payload: ReserveSongPayload) => {
+      try {
+        const session = socket.data as SocketSessionData;
+        const roomCode = normalizeRoomCode(
+          payload?.room_code || session.roomCode || ""
+        );
+        const songId = Number(payload?.song_id);
+        const singer = payload?.singer || session.userName || "Guest";
+        const guestId = payload?.guest_id || session.guestId || "";
+
+        if (!roomCode || !Number.isInteger(songId) || songId <= 0) {
+          socket.emit("room_error", {
+            message: "Valid room_code and song_id are required",
+          });
+          return;
+        }
+
+        const result = await reserveSong(roomCode, songId, singer, guestId);
+
+        if (result.startedNow) {
+          const activeUsers = getRoomActiveUserCount(io, roomCode);
+          io.to(roomCode).emit("now_playing", {
+            current_song: result.current_song,
+            is_playing: result.is_playing,
+          });
+          io.to(roomCode).emit("room_stats", {
+            active_users: activeUsers,
+            skip_count: 0,
+          });
+        } else {
+          io.to(roomCode).emit("queue_updated", {
+            queue: result.queue,
+          });
+        }
+      } catch (err) {
+        console.error("[socket] reserve_song error:", (err as Error).message);
+        socket.emit("room_error", {
+          message: (err as Error).message || "Failed to reserve song",
+        });
+      }
+    });
+
+    socket.on(
+      "cancel_reservation",
+      async (payload: CancelReservationPayload) => {
+        try {
+          const session = socket.data as SocketSessionData;
+          const roomCode = normalizeRoomCode(
+            payload?.room_code || session.roomCode || ""
+          );
+          const queueId = payload?.queue_id?.trim() || "";
+          const guestId = payload?.guest_id || session.guestId;
+
+          if (!roomCode || !queueId) {
+            socket.emit("room_error", {
+              message: "room_code and queue_id are required",
+            });
+            return;
+          }
+
+          const isHost = payload?.host_token
+            ? await validateHostToken(roomCode, payload.host_token)
+            : false;
+
+          const result = await cancelReservation(roomCode, queueId, {
+            guestId,
+            isHost,
+          });
+
+          if (!result.removed) {
+            socket.emit("room_error", {
+              message: result.reason || "Unable to cancel reservation",
+            });
+            return;
+          }
+
+          io.to(roomCode).emit("queue_updated", { queue: result.queue });
+        } catch (err) {
+          console.error(
+            "[socket] cancel_reservation error:",
+            (err as Error).message
+          );
+          socket.emit("room_error", { message: "Failed to cancel reservation" });
+        }
+      }
+    );
+
+    socket.on("host_action", async (payload: HostActionPayload) => {
+      try {
+        const session = socket.data as SocketSessionData;
+        const roomCode = normalizeRoomCode(
+          payload?.room_code || session.roomCode || ""
+        );
+        const isValidHost = await validateHostToken(
+          roomCode,
+          payload?.host_token ?? ""
+        );
+
+        if (!isValidHost) {
+          socket.emit("room_error", {
+            message: "Unauthorized: valid host_token required",
+          });
+          return;
+        }
+
+        if (payload.action === "next") {
+          const nextState = await advanceToNextSong(roomCode);
+          const activeUsers = getRoomActiveUserCount(io, roomCode);
+
+          io.to(roomCode).emit("now_playing", {
+            current_song: nextState.current_song,
+            is_playing: nextState.is_playing,
+          });
+          io.to(roomCode).emit("queue_updated", { queue: nextState.queue });
+          io.to(roomCode).emit("room_stats", {
+            active_users: activeUsers,
+            skip_count: 0,
+          });
+          return;
+        }
+
+        if (payload.action === "play" || payload.action === "pause") {
+          const state = await setPlaybackState(
+            roomCode,
+            payload.action === "play"
+          );
+          io.to(roomCode).emit("now_playing", {
+            current_song: state.current_song,
+            is_playing: state.is_playing,
+          });
+          return;
+        }
+
+        socket.emit("room_error", { message: "Unsupported host_action" });
+      } catch (err) {
+        console.error("[socket] host_action error:", (err as Error).message);
+        socket.emit("room_error", { message: "Failed to execute host_action" });
+      }
+    });
+
+    socket.on("vote_skip", async (payload: VoteSkipPayload) => {
+      try {
+        const session = socket.data as SocketSessionData;
+        const roomCode = normalizeRoomCode(
+          payload?.room_code || session.roomCode || ""
+        );
+        const guestId = payload?.guest_id || session.guestId || "";
+
+        if (!roomCode || !guestId) {
+          socket.emit("room_error", {
+            message: "room_code and guest_id are required",
+          });
+          return;
+        }
+
+        const activeUsers = getRoomActiveUserCount(io, roomCode);
+        const result = await castVoteSkip(roomCode, guestId, activeUsers);
+
+        if (result.skipped) {
+          io.to(roomCode).emit("now_playing", {
+            current_song: result.current_song ?? null,
+            is_playing: Boolean(result.is_playing),
+          });
+          io.to(roomCode).emit("queue_updated", { queue: result.queue ?? [] });
+          io.to(roomCode).emit("room_stats", {
+            active_users: activeUsers,
+            skip_count: 0,
+            skip_threshold: result.threshold,
+          });
+        } else {
+          io.to(roomCode).emit("room_stats", {
+            active_users: activeUsers,
+            skip_count: result.skip_count,
+            skip_threshold: result.threshold,
+          });
+        }
+      } catch (err) {
+        console.error("[socket] vote_skip error:", (err as Error).message);
+        socket.emit("room_error", { message: "Failed to process vote_skip" });
+      }
+    });
+
+    socket.on("trigger_fx", (payload: TriggerFxPayload) => {
+      const session = socket.data as SocketSessionData;
+      const roomCode = normalizeRoomCode(
+        payload?.room_code || session.roomCode || ""
+      );
+      const effect = payload?.effect?.trim().toLowerCase() || "";
+
+      if (!roomCode || !ALLOWED_FX.has(effect)) {
+        socket.emit("room_error", {
+          message: "effect must be one of: applause, cheer, airhorn",
+        });
+        return;
+      }
+
+      // Send sound FX ONLY to the Host TV screen speakers
+      io.to(`${roomCode}:host`).emit("play_sound_fx", { effect });
     });
 
     socket.on("disconnect", async () => {

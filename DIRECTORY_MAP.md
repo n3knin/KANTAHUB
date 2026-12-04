@@ -40,15 +40,18 @@ KANTAHUB/
 │       │   └── seed.ts          [EXISTS] Idempotent schema runner & starter karaoke catalog seeder
 │       ├── services/            [EXISTS]
 │       │   ├── songService.ts   [EXISTS] PostgreSQL song search (pg_trgm) & get-by-ID
-│       │   └── roomService.ts   [EXISTS] Room creation, host_token generation, Redis state init & verify
+│       │   ├── roomService.ts   [EXISTS] Room creation, host_token generation, Redis state init & verify
+│       │   └── queueService.ts  [EXISTS] Redis FIFO queue (RPUSH/LPOP/LREM), skip votes (SADD), & room_history
 │       ├── controllers/         [EXISTS]
 │       │   ├── songController.ts [EXISTS] Request validation & HTTP responses for /songs
 │       │   └── roomController.ts [EXISTS] Request validation & HTTP responses for /rooms
 │       ├── routes/              [EXISTS]
 │       │   ├── songs.ts         [EXISTS] /api/v1/songs routes
 │       │   └── rooms.ts         [EXISTS] /api/v1/rooms routes
-│       └── sockets/             [EXISTS]
-│           └── roomHandlers.ts  [EXISTS] Socket.io join_room, room_sync, room_stats & disconnect handlers
+│       ├── sockets/             [EXISTS]
+│       │   └── roomHandlers.ts  [EXISTS] Socket.io room, FIFO reservation, host_action, vote_skip & FX handlers
+│       └── scripts/             [EXISTS]
+│           └── testSocketFlow.ts [EXISTS] Multi-client Socket.io + Redis FIFO verification script
 │
 ├── frontend/                    [PLANNED — Phase 3] Vite + React + TypeScript + Tailwind CSS
 │   ├── Dockerfile               [PLANNED — Phase 4]
