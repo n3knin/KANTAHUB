@@ -6,7 +6,7 @@ import {
 
 const router = Router();
 
-router.post("/create", createRoomHandler);
+router.post("/create",createRoomHandler);
 router.get("/:code/verify", verifyRoomHandler);
 
 export default router;
