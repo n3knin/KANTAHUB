@@ -162,7 +162,7 @@ export function registerRoomHandlers(io: Server): void {
 
         if (result.startedNow) {
           const activeUsers = getRoomActiveUserCount(io, roomCode);
-          adfasdio.to(roomCode).emit("now_playing", {
+          io.to(roomCode).emit("now_playing", {
             current_song: result.current_song,
             is_playing: result.is_playing,
           });
