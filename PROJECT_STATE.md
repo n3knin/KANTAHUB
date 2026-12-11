@@ -14,13 +14,13 @@
 
 ## 2. Local Environment Snapshot
 
-| Tool | Observed Status | Notes |
-| :----------------- | :----------------------------- | :-------------------------------------------ddfasdf------------ |
-| **OS** | Windows | Workspace at `C:\laragon\www\KANTAHUB` |
-| **Node.js** | `v22.16.0` (Installed) | Ready for backend & frontend |
-| **npm** | `10.9.2` (Installed) | Ready |
-| **Git** | `2.49.0.windows.1` (Installed) | Branch `main` initialized; no `origin` remote linked yet |
-| **Docker Desktop** | Running (WSL 2 + Ubuntu) | `kantahub-postgres` & `kantahub-redis` verified `healthy` |
+| Tool               | Observed Status                | Notes                                                     |
+| :----------------- | :----------------------------- | :-------------------------------------------------------- |
+| **OS**             | Windows                        | Workspace at `C:\laragon\www\KANTAHUB`                    |
+| **Node.js**        | `v22.16.0` (Installed)         | Ready for backend & frontend                              |
+| **npm**            | `10.9.2` (Installed)           | Ready                                                     |
+| **Git**            | `2.49.0.windows.1` (Installed) | Branch `main` initialized; no `origin` remote linked yet  |
+| **Docker Desktop** | Running (WSL 2 + Ubuntu)       | `kantahub-postgres` & `kantahub-redis` verified `healthy` |
 
 ---
 
