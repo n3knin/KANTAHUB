@@ -1,4 +1,4 @@
-dhsbdbd # KantaHub — Agent Context & Architecture Reference
+ # KantaHub — Agent Context & Architecture Reference
 
 > **Source of Truth for Autonomous and Pair-Programming Agents.**
 > This document defines architectural boundaries, queue/data invariants, cloud learning workflows, and strict Do / Do-Not rules for the `KANTAHUB` repository.
