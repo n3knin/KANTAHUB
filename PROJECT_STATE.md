@@ -8,7 +8,7 @@
 
 - **Current Phase:** Phase 2 Complete — Ready for Phase 3 (Web Clients)
 - **Active Step:** All 9 Socket.io + Redis FIFO assertions passed (`npm run test:socket` in room `KTV-A4ZV`)
-- **Next Approved Task (Pending Permission):** Phase 3 Step 1 — Initialize `frontend/` (Vite + React + TypeScript + Tadfasdailwind CSS)
+- **Next Approved Task (Pending Permission):** Phase 3 Step 1 — Initialize `frontend/` (Vite + React + TypeScript + Tailwind CSS)
 
 ---
 
