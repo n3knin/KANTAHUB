@@ -53,11 +53,21 @@ KANTAHUB/
 │       └── scripts/             [EXISTS]
 │           └── testSocketFlow.ts [EXISTS] Multi-client Socket.io + Redis FIFO verification script
 │
-├── frontend/                    [PLANNED — Phase 3] Vite + React + TypeScript + Tailwind CSS
+├── frontend/                    [EXISTS] Vite + React + TypeScript + Tailwind CSS
 │   ├── Dockerfile               [PLANNED — Phase 4]
+│   ├── package.json             [EXISTS] Frontend dependencies & scripts (dev, build, preview)
+│   ├── tsconfig.json            [EXISTS] TypeScript compiler settings
+│   ├── vite.config.ts           [EXISTS] Vite dev server (host: true) + /api & /socket.io proxy to :4000
+│   ├── index.html               [EXISTS] Root HTML entry
 │   └── src/
-│       ├── pages/HostView       [PLANNED — Phase 3] TV/Laptop display (YouTube + QR + Ticker)
-│       └── pages/GuestRemote    [PLANNED — Phase 3] Mobile browser remote (Search + Reserve + FX)
+│       ├── main.tsx             [EXISTS] React DOM mount
+│       ├── index.css            [EXISTS] Tailwind CSS v4 import & dark theme base
+│       ├── App.tsx              [EXISTS] React Router (/, /host placeholder, /join/:code placeholder)
+│       ├── data/                [PLANNED — Goal 3.2] Mock karaoke catalog & queue data
+│       └── pages/
+│           ├── HomePage.tsx     [EXISTS] Landing page (Open Host TV / Join Room by code)
+│           ├── HostView.tsx     [PLANNED — Goal 3.2] TV/Laptop display (YouTube + QR + Ticker)
+│           └── GuestRemote.tsx  [PLANNED — Goal 3.3] Mobile browser remote (Search + Reserve + FX)
 │
 ├── nginx/                       [PLANNED — Phase 4] Reverse proxy config for AWS EC2
 └── .github/workflows/           [PLANNED — Phase 4] GitHub Actions CI/CD deployment pipeline

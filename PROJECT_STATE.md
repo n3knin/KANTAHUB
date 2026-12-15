@@ -6,9 +6,9 @@
 
 ## 1. Current Phase & Active Step
 
-- **Current Phase:** Phase 2 Complete — Ready for Phase 3 (Web Clients)
-- **Active Step:** All 9 Socket.io + Redis FIFO assertions passed (`npm run test:socket` in room `KTV-A4ZV`)
-- **Next Approved Task (Pending Permission):** Phase 3 Step 1 — Initialize `frontend/` (Vite + React + TypeScript + Tailwind CSS)
+- **Current Phase:** Phase 3 — Web Clients (Mock-First UI)
+- **Active Step:** Goal 3.1 created (`frontend/` Vite + React + TypeScript + Tailwind + `/` HomePage) — run `npm install` & `npm run dev` in `frontend/` to verify
+- **Next Approved Task (Pending Permission):** Goal 3.2 — Mock data (`src/data/mockData.ts`) + Host TV View (`/host`)
 
 ---
 
@@ -59,9 +59,11 @@
 
 ### Phase 3: Web Clients (Host TV & Mobile Remote)
 
-- [ ] Initialize `frontend/` (Vite + React + TypeScript + Tailwind CSS)
-- [ ] Build Host TV view (YouTube player, QR code, Now Singing banner, FIFO ticker, soundboard audio)
-- [ ] Build Mobile Remote view (nickname `localStorage`, search, Reserve button, queue status, cancel own song, FX buttons)
+- [x] **Goal 3.1:** Initialize `frontend/` (Vite + React + TypeScript + Tailwind CSS) & `/` Home page
+- [ ] **Goal 3.2:** Add mock data (`mockData.ts`) & build Host TV view (`/host`: YouTube player, QR code, Now Singing banner, Play/Pause/Next, FIFO ticker)
+- [ ] **Goal 3.3:** Build Guest Mobile Remote (`/join/:code`: nickname `localStorage`, search, Reserve, Cancel own song, Vote Skip, FX buttons)
+- [ ] **Goal 3.4:** Wire REST API (`/songs` & `/rooms`) to `localhost:4000`
+- [ ] **Goal 3.5:** Wire Socket.io real-time sync (`socket.io-client`) across TV & phones over Wi-Fi
 
 ### Phase 4: Cloud & DevOps Deployment (Docker $\to$ AWS EC2)
 
