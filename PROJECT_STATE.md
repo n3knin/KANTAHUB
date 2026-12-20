@@ -7,8 +7,8 @@
 ## 1. Current Phase & Active Step
 
 - **Current Phase:** Phase 3 — Web Clients (Mock-First UI)
-- **Active Step:** Goal 3.1 created (`frontend/` Vite + React + TypeScript + Tailwind + `/` HomePage) — run `npm install` & `npm run dev` in `frontend/` to verify
-- **Next Approved Task (Pending Permission):** Goal 3.2 — Mock data (`src/data/mockData.ts`) + Host TV View (`/host`)
+- **Active Step:** Goal 3.2 built (`src/data/mockData.ts` + `src/pages/HostView.tsx`) — test `/host` in browser
+- **Next Approved Task (Pending Permission):** Goal 3.3 — Guest Mobile Remote (`/join/:code` with mock data)
 
 ---
 
@@ -60,7 +60,7 @@
 ### Phase 3: Web Clients (Host TV & Mobile Remote)
 
 - [x] **Goal 3.1:** Initialize `frontend/` (Vite + React + TypeScript + Tailwind CSS) & `/` Home page
-- [ ] **Goal 3.2:** Add mock data (`mockData.ts`) & build Host TV view (`/host`: YouTube player, QR code, Now Singing banner, Play/Pause/Next, FIFO ticker)
+- [x] **Goal 3.2:** Add mock data (`mockData.ts`) & build Host TV view (`/host`: YouTube player, QR code, Now Singing banner, Play/Pause/Next, FIFO ticker)
 - [ ] **Goal 3.3:** Build Guest Mobile Remote (`/join/:code`: nickname `localStorage`, search, Reserve, Cancel own song, Vote Skip, FX buttons)
 - [ ] **Goal 3.4:** Wire REST API (`/songs` & `/rooms`) to `localhost:4000`
 - [ ] **Goal 3.5:** Wire Socket.io real-time sync (`socket.io-client`) across TV & phones over Wi-Fi

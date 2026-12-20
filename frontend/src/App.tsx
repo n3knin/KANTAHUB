@@ -1,5 +1,6 @@
-import { BrowserRouter, Link, Route, Routes, useParams } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from "react-router-dom";
 import HomePage from "./pages/HomePage";
+import HostView from "./pages/HostView";
 
 function ComingSoonPlaceholder({ title, goal }: { title: string; goal: string }) {
   const { code } = useParams();
@@ -26,14 +27,12 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route
-          path="/host"
-          element={<ComingSoonPlaceholder title="Host TV Display" goal="Goal 3.2" />}
-        />
+        <Route path="/host" element={<HostView />} />
         <Route
           path="/join/:code"
           element={<ComingSoonPlaceholder title="Guest Mobile Remote" goal="Goal 3.3" />}
         />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
