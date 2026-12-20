@@ -62,13 +62,13 @@ KANTAHUB/
 │   └── src/
 │       ├── main.tsx             [EXISTS] React DOM mount
 │       ├── index.css            [EXISTS] Tailwind CSS v4 import & dark theme base
-│       ├── App.tsx              [EXISTS] React Router (/, /host -> HostView, /join/:code placeholder)
+│       ├── App.tsx              [EXISTS] React Router (/, /host -> HostView, /join/:code -> GuestRemote)
 │       ├── data/                [EXISTS]
 │       │   └── mockData.ts      [EXISTS] Mock songs, room code & initial FIFO queue
 │       └── pages/
 │           ├── HomePage.tsx     [EXISTS] Landing page (Open Host TV / Join Room by code)
 │           ├── HostView.tsx     [EXISTS] TV/Laptop display (YouTube + QR + Now Singing + FIFO ticker)
-│           └── GuestRemote.tsx  [PLANNED — Goal 3.3] Mobile browser remote (Search + Reserve + FX)
+│           └── GuestRemote.tsx  [EXISTS] Mobile browser remote (Search + Reserve + Queue + Skip + FX)
 │
 ├── nginx/                       [PLANNED — Phase 4] Reverse proxy config for AWS EC2
 └── .github/workflows/           [PLANNED — Phase 4] GitHub Actions CI/CD deployment pipeline
