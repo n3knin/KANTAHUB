@@ -6,9 +6,9 @@
 
 ## 1. Current Phase & Active Step
 
-- **Current Phase:** Phase 3 — Web Clients (Mock-First UI Complete)
-- **Active Step:** Goal 3.3 built (`src/pages/GuestRemote.tsx` on `/join/:code`) — all 3 mock screens ready to preview
-- **Next Approved Task (Pending Permission):** Goal 3.4 — Wire REST API (`GET /api/v1/songs`, `POST /api/v1/rooms/create`, `GET /api/v1/rooms/:code/verify`) to `localhost:4000`
+- **Current Phase:** Phase 3 — Web Clients (REST Wired)
+- **Active Step:** Goal 3.4 built (`roomApi.ts` + `songApi.ts` wired to `/rooms` & `/songs`) — verify live against backend, then Goal 3.5 wires Socket.io
+- **Next Approved Task (Pending Permission):** Goal 3.5 — Wire Socket.io real-time sync (`socket.io-client` + `socketClient.ts`) across Host TV & Guest Remote
 
 ---
 
@@ -62,7 +62,7 @@
 - [x] **Goal 3.1:** Initialize `frontend/` (Vite + React + TypeScript + Tailwind CSS) & `/` Home page
 - [x] **Goal 3.2:** Add mock data (`mockData.ts`) & build Host TV view (`/host`: YouTube player, QR code, Now Singing banner, Play/Pause/Next, FIFO ticker)
 - [x] **Goal 3.3:** Build Guest Mobile Remote (`/join/:code`: nickname `localStorage`, search, Reserve, Cancel own song, Vote Skip, FX buttons)
-- [ ] **Goal 3.4:** Wire REST API (`/songs` & `/rooms`) to `localhost:4000`
+- [x] **Goal 3.4:** Wire REST API (`/songs` & `/rooms`) to `localhost:4000`
 - [ ] **Goal 3.5:** Wire Socket.io real-time sync (`socket.io-client`) across TV & phones over Wi-Fi
 
 ### Phase 4: Cloud & DevOps Deployment (Docker $\to$ AWS EC2)

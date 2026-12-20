@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   ListMusic,
@@ -11,14 +11,9 @@ import {
   User,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import {
-  INITIAL_CURRENT_SONG,
-  INITIAL_MOCK_QUEUE,
-  MOCK_SONGS,
-  type QueuedSong,
-  type Song,
-  type SoundEffect,
-} from "../data/mockData";
+import { verifyRoom } from "../api/roomApi";
+import { searchSongs } from "../api/songApi";
+import type { QueuedSong, Song, SoundEffect } from "../data/mockData";
 
 const GUEST_ID_KEY = "kantahub_guest_id";
 const USER_NAME_KEY = "kantahub_user_name";
@@ -44,7 +39,12 @@ function formatDuration(seconds: number): string {
 
 export default function GuestRemote() {
   const { code } = useParams();
-  const roomCode = (code || "KTV-A4ZV").trim().toUpperCase();
+  const roomCode = (code || "").trim().toUpperCase();
+
+  const [roomStatus, setRoomStatus] = useState<"checking" | "valid" | "invalid">(
+    "checking"
+  );
+  const [roomError, setRoomError] = useState<string>("");
 
   const [guestId] = useState<string>(() => getOrCreateGuestId());
   const [savedName, setSavedName] = useState<string>(
@@ -55,11 +55,12 @@ export default function GuestRemote() {
 
   const [activeTab, setActiveTab] = useState<"songs" | "queue">("songs");
   const [searchQuery, setSearchQuery] = useState("");
+  const [songs, setSongs] = useState<Song[]>([]);
+  const [songsLoading, setSongsLoading] = useState<boolean>(false);
+  const [songsError, setSongsError] = useState<string | null>(null);
 
-  const [currentSong, setCurrentSong] = useState<QueuedSong | null>(
-    INITIAL_CURRENT_SONG
-  );
-  const [queue, setQueue] = useState<QueuedSong[]>(INITIAL_MOCK_QUEUE);
+  const [currentSong, setCurrentSong] = useState<QueuedSong | null>(null);
+  const [queue, setQueue] = useState<QueuedSong[]>([]);
   const [hasVotedSkip, setHasVotedSkip] = useState(false);
   const [skipCount, setSkipCount] = useState(0);
   const skipThreshold = 2;
@@ -74,6 +75,67 @@ export default function GuestRemote() {
       }
     };
   }, []);
+
+  // Verify room exists in PostgreSQL via REST API
+  useEffect(() => {
+    if (!roomCode) {
+      setRoomStatus("invalid");
+      setRoomError("Room code is missing.");
+      return;
+    }
+
+    let cancelled = false;
+    setRoomStatus("checking");
+    setRoomError("");
+
+    verifyRoom(roomCode)
+      .then(() => {
+        if (!cancelled) setRoomStatus("valid");
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRoomStatus("invalid");
+          setRoomError(
+            (err as Error).message || "Room not found or backend unreachable."
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [roomCode]);
+
+  // Search PostgreSQL song catalog (debounced) once room is verified
+  useEffect(() => {
+    if (roomStatus !== "valid") return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSongsLoading(true);
+      setSongsError(null);
+
+      searchSongs(searchQuery, 20, controller.signal)
+        .then((rows) => {
+          setSongs(rows);
+        })
+        .catch((err) => {
+          if ((err as Error).name !== "AbortError") {
+            setSongsError((err as Error).message || "Failed to load songs.");
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setSongsLoading(false);
+          }
+        });
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [roomStatus, searchQuery]);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -92,18 +154,9 @@ export default function GuestRemote() {
     setIsEditingName(false);
   }
 
-  const filteredSongs = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return MOCK_SONGS;
-    return MOCK_SONGS.filter(
-      (s) =>
-        s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q)
-    );
-  }, [searchQuery]);
-
   function handleReserve(song: Song) {
     const ticket: QueuedSong = {
-      queue_id: `mock-q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      queue_id: `local-q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       song_id: song.id,
       title: song.title,
       artist: song.artist,
@@ -117,13 +170,13 @@ export default function GuestRemote() {
       setCurrentSong(ticket);
       setHasVotedSkip(false);
       setSkipCount(0);
-      showToast(`Playing "${song.title}" on TV now!`);
+      showToast(`Reserved "${song.title}" (Goal 3.5 connects live to TV)`);
       return;
     }
 
     const nextPosition = queue.length + 1;
     setQueue((prev) => [...prev, ticket]);
-    showToast(`Reserved "${song.title}" at #${nextPosition} in line`);
+    showToast(`Reserved "${song.title}" at #${nextPosition} (local preview)`);
   }
 
   function handleCancelReservation(queueId: string) {
@@ -161,7 +214,35 @@ export default function GuestRemote() {
         : effect === "cheer"
           ? "🙌 Cheer"
           : "📣 Airhorn";
-    showToast(`Sent ${label} to TV speakers!`);
+    showToast(`${label} queued (Goal 3.5 sends live to TV speakers)`);
+  }
+
+  if (roomStatus === "checking") {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center gap-3 px-4">
+        <Mic2 className="w-8 h-8 text-cyan-400 animate-pulse" />
+        <p className="text-sm text-zinc-400">Verifying room {roomCode}...</p>
+      </div>
+    );
+  }
+
+  if (roomStatus === "invalid") {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center gap-4 px-4 text-center">
+        <h1 className="text-xl font-bold text-rose-400">Room Unavailable</h1>
+        <p className="text-sm text-zinc-400 max-w-sm">
+          {roomError} (Make sure the backend is running on port 4000 and open{" "}
+          <span className="text-fuchsia-300 font-mono">/host</span> first to create a
+          room.)
+        </p>
+        <Link
+          to="/"
+          className="px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-sm font-medium"
+        >
+          ← Back to Home
+        </Link>
+      </div>
+    );
   }
 
   if (isEditingName) {
@@ -239,8 +320,8 @@ export default function GuestRemote() {
                 <span className="font-mono text-sm font-bold text-fuchsia-400">
                   {roomCode}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-medium">
-                  Mock
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] font-medium">
+                  REST
                 </span>
               </div>
               <div className="text-[11px] text-zinc-500">Mobile Remote</div>
@@ -282,7 +363,7 @@ export default function GuestRemote() {
                 </>
               ) : (
                 <div className="text-xs text-zinc-400">
-                  Reserve a song below to start playing!
+                  Search PostgreSQL songs below and reserve a track!
                 </div>
               )}
             </div>
@@ -358,7 +439,7 @@ export default function GuestRemote() {
           </button>
         </div>
 
-        {/* Tab 1: Search & Reserve */}
+        {/* Tab 1: Search & Reserve (PostgreSQL REST) */}
         {activeTab === "songs" ? (
           <section className="space-y-3">
             <div className="relative">
@@ -367,18 +448,28 @@ export default function GuestRemote() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search title or artist..."
+                placeholder="Search title or artist in PostgreSQL..."
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-fuchsia-500 focus:outline-none text-sm"
               />
             </div>
 
+            {songsError && (
+              <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-300">
+                {songsError}
+              </div>
+            )}
+
             <div className="space-y-2">
-              {filteredSongs.length === 0 ? (
+              {songsLoading ? (
+                <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-6 text-center text-xs text-zinc-400">
+                  Searching PostgreSQL songbook...
+                </div>
+              ) : songs.length === 0 ? (
                 <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-6 text-center text-xs text-zinc-400">
                   No songs matched &ldquo;{searchQuery}&rdquo;.
                 </div>
               ) : (
-                filteredSongs.map((song) => (
+                songs.map((song) => (
                   <div
                     key={song.id}
                     className="rounded-2xl bg-zinc-900 border border-zinc-800 p-3.5 flex items-center justify-between gap-3"
@@ -407,7 +498,7 @@ export default function GuestRemote() {
             </div>
           </section>
         ) : (
-          /* Tab 2: FIFO Queue List (Cancel only your own guest_id) */
+          /* Tab 2: FIFO Queue List */
           <section className="space-y-2">
             {queue.length === 0 ? (
               <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-6 text-center space-y-2">

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ListMusic,
@@ -6,6 +6,7 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCw,
   SkipForward,
   Sparkles,
   Users,
@@ -14,14 +15,16 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
+import { createRoom, verifyRoom } from "../api/roomApi";
+import { searchSongs } from "../api/songApi";
 import {
-  INITIAL_CURRENT_SONG,
-  INITIAL_MOCK_QUEUE,
-  MOCK_ROOM_CODE,
   MOCK_SONGS,
   type QueuedSong,
+  type Song,
   type SoundEffect,
 } from "../data/mockData";
+
+const HOST_ROOM_KEY = "kantahub_host_room";
 
 const FX_LABELS: Record<SoundEffect, { label: string; emoji: string }> = {
   applause: { label: "Applause!", emoji: "👏" },
@@ -63,7 +66,6 @@ function playSynthFx(effect: SoundEffect): void {
       osc.stop(now + idx * 0.06 + 0.3);
     });
   } else {
-    // Applause: short rhythmic percussive bursts
     for (let i = 0; i < 6; i++) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -80,20 +82,86 @@ function playSynthFx(effect: SoundEffect): void {
 }
 
 export default function HostView() {
-  const [roomCode] = useState(MOCK_ROOM_CODE);
-  const [currentSong, setCurrentSong] = useState<QueuedSong | null>(
-    INITIAL_CURRENT_SONG
-  );
-  const [queue, setQueue] = useState<QueuedSong[]>(INITIAL_MOCK_QUEUE);
+  const [roomCode, setRoomCode] = useState<string>("");
+  const [, setHostToken] = useState<string>("");
+  const [roomLoading, setRoomLoading] = useState<boolean>(true);
+  const [roomError, setRoomError] = useState<string | null>(null);
+
+  const [catalogSongs, setCatalogSongs] = useState<Song[]>(MOCK_SONGS);
+  const [currentSong, setCurrentSong] = useState<QueuedSong | null>(null);
+  const [queue, setQueue] = useState<QueuedSong[]>([]);
   const [isPlaying, setIsPlaying] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [activeFx, setActiveFx] = useState<SoundEffect | null>(null);
-  const [activeUsers] = useState(4);
+  const [activeUsers] = useState(1);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const fxTimerRef = useRef<number | null>(null);
 
-  const joinUrl = `${window.location.origin}/join/${roomCode}`;
+  async function initHostRoom(forceNew = false) {
+    setRoomLoading(true);
+    setRoomError(null);
+
+    try {
+      if (!forceNew) {
+        const rawSaved = localStorage.getItem(HOST_ROOM_KEY);
+        if (rawSaved) {
+          const parsed = JSON.parse(rawSaved) as {
+            room_code?: string;
+            host_token?: string;
+          };
+          if (parsed.room_code && parsed.host_token) {
+            try {
+              const check = await verifyRoom(parsed.room_code);
+              if (check.valid) {
+                setRoomCode(check.room.room_code);
+                setHostToken(parsed.host_token);
+                setRoomLoading(false);
+                return;
+              }
+            } catch {
+              // Stored room expired or inactive; create a fresh one below
+            }
+          }
+        }
+      }
+
+      const created = await createRoom("Host TV");
+      localStorage.setItem(
+        HOST_ROOM_KEY,
+        JSON.stringify({
+          room_code: created.room_code,
+          host_token: created.host_token,
+        })
+      );
+      setRoomCode(created.room_code);
+      setHostToken(created.host_token);
+      setCurrentSong(null);
+      setQueue([]);
+    } catch (err) {
+      setRoomError(
+        (err as Error).message ||
+          "Could not connect to backend API (make sure backend is running on port 4000)."
+      );
+    } finally {
+      setRoomLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void initHostRoom(false);
+    searchSongs("", 20)
+      .then((songs) => {
+        if (songs.length > 0) setCatalogSongs(songs);
+      })
+      .catch(() => {
+        // Keep fallback songs if catalog load fails
+      });
+  }, []);
+
+  const joinUrl = roomCode
+    ? `${window.location.origin}/join/${roomCode}`
+    : window.location.origin;
 
   function sendYouTubeCommand(func: "playVideo" | "pauseVideo") {
     iframeRef.current?.contentWindow?.postMessage(
@@ -122,12 +190,18 @@ export default function HostView() {
   }
 
   function handleSimulateReserve() {
-    const sample = MOCK_SONGS[Math.floor(Math.random() * MOCK_SONGS.length)];
+    const playable = catalogSongs.filter(
+      (s) => !s.youtube_video_id.startsWith("TBD_")
+    );
+    const pool = playable.length > 0 ? playable : catalogSongs;
+    const sample = pool[Math.floor(Math.random() * pool.length)];
+    if (!sample) return;
+
     const singers = ["Mark", "Ana", "Lito", "Nino"];
     const singer = singers[Math.floor(Math.random() * singers.length)];
 
     const newItem: QueuedSong = {
-      queue_id: `mock-q-${Date.now()}`,
+      queue_id: `local-q-${Date.now()}`,
       song_id: sample.id,
       title: sample.title,
       artist: sample.artist,
@@ -156,6 +230,39 @@ export default function HostView() {
     fxTimerRef.current = window.setTimeout(() => setActiveFx(null), 2200);
   }
 
+  if (roomLoading) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center gap-3 px-4">
+        <Mic2 className="w-10 h-10 text-fuchsia-400 animate-pulse" />
+        <p className="text-sm text-zinc-400">Creating party room in PostgreSQL + Redis...</p>
+      </div>
+    );
+  }
+
+  if (roomError) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center gap-4 px-4 text-center">
+        <h1 className="text-xl font-bold text-rose-400">Backend Connection Needed</h1>
+        <p className="text-sm text-zinc-400 max-w-md">{roomError}</p>
+        <div className="flex gap-3">
+          <Link
+            to="/"
+            className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-sm font-medium hover:bg-zinc-800"
+          >
+            ← Back to Home
+          </Link>
+          <button
+            type="button"
+            onClick={() => void initHostRoom(false)}
+            className="px-4 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-sm font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col justify-between p-4 sm:p-6 gap-4">
       {/* Sound FX Floating Toast */}
@@ -182,12 +289,22 @@ export default function HostView() {
               Kanta<span className="text-fuchsia-400">Hub</span>
             </span>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-medium">
-            Mock Mode (Goal 3.2)
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
+            REST Connected (Goal 3.4)
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void initHostRoom(true)}
+            className="px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-xs font-medium flex items-center gap-1.5 text-zinc-300 cursor-pointer"
+            title="Generate a fresh party room"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            New Room
+          </button>
+
           <button
             type="button"
             onClick={() => setAudioEnabled((prev) => !prev)}
@@ -247,11 +364,12 @@ export default function HostView() {
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 space-y-3">
                 <Sparkles className="w-12 h-12 text-fuchsia-400/80" />
-                <h2 className="text-2xl font-bold">Queue is Empty!</h2>
+                <h2 className="text-2xl font-bold">Room {roomCode} Is Ready!</h2>
                 <p className="text-sm text-zinc-400 max-w-md">
-                  Scan the QR code on the right to reserve the next song, or click{" "}
+                  Room saved in PostgreSQL + Redis! Live Socket.io sync comes in{" "}
+                  <span className="text-fuchsia-300 font-medium">Goal 3.5</span>—for now, click{" "}
                   <span className="text-cyan-300 font-medium">Simulate Guest Reserve</span>{" "}
-                  to test adding a track.
+                  to test playback from your seeded songbook.
                 </p>
               </div>
             )}
@@ -339,7 +457,7 @@ export default function HostView() {
                 to={`/join/${roomCode}`}
                 className="inline-block mt-1 text-xs text-cyan-400 hover:underline break-all"
               >
-                Preview Phone Remote ({`/join/${roomCode}`}) →
+                Open Phone Remote ({`/join/${roomCode}`}) →
               </Link>
             </div>
 
@@ -349,7 +467,7 @@ export default function HostView() {
               className="w-full py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              Simulate Guest Reserve (Mock FIFO)
+              Simulate Guest Reserve (DB Songbook)
             </button>
           </div>
 

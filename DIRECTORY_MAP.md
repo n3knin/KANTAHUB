@@ -63,8 +63,11 @@ KANTAHUB/
 │       ├── main.tsx             [EXISTS] React DOM mount
 │       ├── index.css            [EXISTS] Tailwind CSS v4 import & dark theme base
 │       ├── App.tsx              [EXISTS] React Router (/, /host -> HostView, /join/:code -> GuestRemote)
+│       ├── api/                 [EXISTS]
+│       │   ├── roomApi.ts       [EXISTS] REST helpers (POST /rooms/create, GET /rooms/:code/verify)
+│       │   └── songApi.ts       [EXISTS] REST helper (GET /songs?search=...)
 │       ├── data/                [EXISTS]
-│       │   └── mockData.ts      [EXISTS] Mock songs, room code & initial FIFO queue
+│       │   └── mockData.ts      [EXISTS] Shared song/queue TypeScript types & fallback sample songs
 │       └── pages/
 │           ├── HomePage.tsx     [EXISTS] Landing page (Open Host TV / Join Room by code)
 │           ├── HostView.tsx     [EXISTS] TV/Laptop display (YouTube + QR + Now Singing + FIFO ticker)
