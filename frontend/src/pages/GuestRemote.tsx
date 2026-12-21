@@ -9,10 +9,27 @@ import {
   Sparkles,
   Trash2,
   User,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { verifyRoom } from "../api/roomApi";
 import { searchSongs } from "../api/songApi";
+import {
+  connectAndJoinRoom,
+  disconnectSocket,
+  emitCancelReservation,
+  emitReserveSong,
+  emitTriggerFx,
+  emitVoteSkip,
+  onNowPlaying,
+  onQueueUpdated,
+  onRoomError,
+  onRoomStats,
+  onRoomSync,
+  onSocketConnect,
+  onSocketDisconnect,
+} from "../api/socketClient";
 import type { QueuedSong, Song, SoundEffect } from "../data/mockData";
 
 const GUEST_ID_KEY = "kantahub_guest_id";
@@ -37,6 +54,11 @@ function formatDuration(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+function computeSkipThreshold(activeUsers: number): number {
+  const estimatedGuests = Math.max(1, activeUsers - 1);
+  return estimatedGuests === 1 ? 1 : Math.max(2, Math.ceil(estimatedGuests / 2));
+}
+
 export default function GuestRemote() {
   const { code } = useParams();
   const roomCode = (code || "").trim().toUpperCase();
@@ -45,6 +67,7 @@ export default function GuestRemote() {
     "checking"
   );
   const [roomError, setRoomError] = useState<string>("");
+  const [socketConnected, setSocketConnected] = useState<boolean>(false);
 
   const [guestId] = useState<string>(() => getOrCreateGuestId());
   const [savedName, setSavedName] = useState<string>(
@@ -63,10 +86,11 @@ export default function GuestRemote() {
   const [queue, setQueue] = useState<QueuedSong[]>([]);
   const [hasVotedSkip, setHasVotedSkip] = useState(false);
   const [skipCount, setSkipCount] = useState(0);
-  const skipThreshold = 2;
+  const [skipThreshold, setSkipThreshold] = useState(1);
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const lastQueueIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -76,7 +100,15 @@ export default function GuestRemote() {
     };
   }, []);
 
-  // Verify room exists in PostgreSQL via REST API
+  function showToast(msg: string) {
+    setToast(msg);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+  }
+
+  // 1. Verify room exists in PostgreSQL via REST API
   useEffect(() => {
     if (!roomCode) {
       setRoomStatus("invalid");
@@ -106,7 +138,72 @@ export default function GuestRemote() {
     };
   }, [roomCode]);
 
-  // Search PostgreSQL song catalog (debounced) once room is verified
+  // 2. Connect to Socket.io once room is valid and nickname is set
+  useEffect(() => {
+    if (roomStatus !== "valid" || isEditingName || !savedName) return;
+
+    const joinAsGuest = () => {
+      setSocketConnected(true);
+      connectAndJoinRoom({
+        room_code: roomCode,
+        user_name: savedName,
+        guest_id: guestId,
+        role: "guest",
+      });
+    };
+
+    const offConnect = onSocketConnect(joinAsGuest);
+    const offDisconnect = onSocketDisconnect(() => setSocketConnected(false));
+
+    const offSync = onRoomSync((data) => {
+      lastQueueIdRef.current = data.current_song?.queue_id ?? null;
+      setCurrentSong(data.current_song);
+      setQueue(data.queue);
+      setSkipCount(data.skip_count);
+      setSkipThreshold(computeSkipThreshold(data.active_users));
+    });
+
+    const offNowPlaying = onNowPlaying((data) => {
+      const nextId = data.current_song?.queue_id ?? null;
+      if (nextId !== lastQueueIdRef.current) {
+        lastQueueIdRef.current = nextId;
+        setHasVotedSkip(false);
+      }
+      setCurrentSong(data.current_song);
+      setSkipCount(0);
+    });
+
+    const offQueueUpdated = onQueueUpdated((data) => {
+      setQueue(data.queue);
+    });
+
+    const offStats = onRoomStats((data) => {
+      setSkipCount(data.skip_count);
+      setSkipThreshold(
+        data.skip_threshold ?? computeSkipThreshold(data.active_users)
+      );
+    });
+
+    const offErr = onRoomError((data) => {
+      showToast(data.message);
+    });
+
+    joinAsGuest();
+
+    return () => {
+      offConnect();
+      offDisconnect();
+      offSync();
+      offNowPlaying();
+      offQueueUpdated();
+      offStats();
+      offErr();
+      disconnectSocket();
+      setSocketConnected(false);
+    };
+  }, [roomStatus, isEditingName, savedName, roomCode, guestId]);
+
+  // 3. Search PostgreSQL song catalog (debounced) once room is verified
   useEffect(() => {
     if (roomStatus !== "valid") return;
 
@@ -137,14 +234,6 @@ export default function GuestRemote() {
     };
   }, [roomStatus, searchQuery]);
 
-  function showToast(msg: string) {
-    setToast(msg);
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
-  }
-
   function handleSaveNickname(e: FormEvent) {
     e.preventDefault();
     const cleaned = nameInput.trim().slice(0, 100);
@@ -155,66 +244,44 @@ export default function GuestRemote() {
   }
 
   function handleReserve(song: Song) {
-    const ticket: QueuedSong = {
-      queue_id: `local-q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    emitReserveSong({
+      room_code: roomCode,
       song_id: song.id,
-      title: song.title,
-      artist: song.artist,
       singer: savedName,
       guest_id: guestId,
-      youtube_video_id: song.youtube_video_id,
-      reserved_at: Date.now(),
-    };
-
-    if (!currentSong) {
-      setCurrentSong(ticket);
-      setHasVotedSkip(false);
-      setSkipCount(0);
-      showToast(`Reserved "${song.title}" (Goal 3.5 connects live to TV)`);
-      return;
-    }
-
-    const nextPosition = queue.length + 1;
-    setQueue((prev) => [...prev, ticket]);
-    showToast(`Reserved "${song.title}" at #${nextPosition} (local preview)`);
+    });
+    showToast(`Reserved "${song.title}"!`);
   }
 
-  function handleCancelReservation(queueId: string) {
-    const target = queue.find((item) => item.queue_id === queueId);
-    if (!target || target.guest_id !== guestId) return;
-    setQueue((prev) => prev.filter((item) => item.queue_id !== queueId));
-    showToast(`Cancelled "${target.title}"`);
+  function handleCancelReservation(item: QueuedSong) {
+    if (item.guest_id !== guestId) return;
+    emitCancelReservation({
+      room_code: roomCode,
+      queue_id: item.queue_id,
+      guest_id: guestId,
+    });
+    showToast(`Cancelled "${item.title}"`);
   }
 
   function handleVoteSkip() {
     if (!currentSong || hasVotedSkip) return;
-    const nextVotes = skipCount + 1;
     setHasVotedSkip(true);
-
-    if (nextVotes >= skipThreshold) {
-      const [nextUp, ...rest] = queue;
-      setCurrentSong(nextUp ?? null);
-      setQueue(rest);
-      setHasVotedSkip(false);
-      setSkipCount(0);
-      showToast(
-        nextUp ? `Skipped! Now playing "${nextUp.title}"` : "Skipped! Queue is empty"
-      );
-      return;
-    }
-
-    setSkipCount(nextVotes);
-    showToast(`Skip vote recorded (${nextVotes}/${skipThreshold})`);
+    emitVoteSkip({
+      room_code: roomCode,
+      guest_id: guestId,
+    });
+    showToast("Skip vote sent!");
   }
 
   function handleTriggerFx(effect: SoundEffect) {
+    emitTriggerFx({ room_code: roomCode, effect });
     const label =
       effect === "applause"
         ? "👏 Applause"
         : effect === "cheer"
           ? "🙌 Cheer"
           : "📣 Airhorn";
-    showToast(`${label} queued (Goal 3.5 sends live to TV speakers)`);
+    showToast(`Sent ${label} to TV speakers!`);
   }
 
   if (roomStatus === "checking") {
@@ -320,8 +387,24 @@ export default function GuestRemote() {
                 <span className="font-mono text-sm font-bold text-fuchsia-400">
                   {roomCode}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] font-medium">
-                  REST
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium ${
+                    socketConnected
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                      : "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                  }`}
+                >
+                  {socketConnected ? (
+                    <>
+                      <Wifi className="w-3 h-3" />
+                      Live
+                    </>
+                  ) : (
+                    <>
+                      <WifiOff className="w-3 h-3" />
+                      ...
+                    </>
+                  )}
                 </span>
               </div>
               <div className="text-[11px] text-zinc-500">Mobile Remote</div>
@@ -363,7 +446,7 @@ export default function GuestRemote() {
                 </>
               ) : (
                 <div className="text-xs text-zinc-400">
-                  Search PostgreSQL songs below and reserve a track!
+                  Reserve a song below to start playing on the TV!
                 </div>
               )}
             </div>
@@ -371,7 +454,7 @@ export default function GuestRemote() {
             <button
               type="button"
               onClick={handleVoteSkip}
-              disabled={!currentSong || hasVotedSkip}
+              disabled={!currentSong || hasVotedSkip || !socketConnected}
               className={`shrink-0 px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                 hasVotedSkip
                   ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
@@ -390,22 +473,25 @@ export default function GuestRemote() {
         <section className="grid grid-cols-3 gap-2">
           <button
             type="button"
+            disabled={!socketConnected}
             onClick={() => handleTriggerFx("applause")}
-            className="py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+            className="py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 border border-zinc-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
             <span>👏</span> Applause
           </button>
           <button
             type="button"
+            disabled={!socketConnected}
             onClick={() => handleTriggerFx("cheer")}
-            className="py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+            className="py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 border border-zinc-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
             <span>🙌</span> Cheer
           </button>
           <button
             type="button"
+            disabled={!socketConnected}
             onClick={() => handleTriggerFx("airhorn")}
-            className="py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+            className="py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 border border-zinc-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
             <span>📣</span> Airhorn
           </button>
@@ -439,7 +525,7 @@ export default function GuestRemote() {
           </button>
         </div>
 
-        {/* Tab 1: Search & Reserve (PostgreSQL REST) */}
+        {/* Tab 1: Search & Reserve (PostgreSQL REST + Socket.io Reserve) */}
         {activeTab === "songs" ? (
           <section className="space-y-3">
             <div className="relative">
@@ -486,8 +572,9 @@ export default function GuestRemote() {
 
                     <button
                       type="button"
+                      disabled={!socketConnected}
                       onClick={() => handleReserve(song)}
-                      className="shrink-0 px-3.5 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
+                      className="shrink-0 px-3.5 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       Reserve
@@ -498,7 +585,7 @@ export default function GuestRemote() {
             </div>
           </section>
         ) : (
-          /* Tab 2: FIFO Queue List */
+          /* Tab 2: Live Redis FIFO Queue */
           <section className="space-y-2">
             {queue.length === 0 ? (
               <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-6 text-center space-y-2">
@@ -541,7 +628,7 @@ export default function GuestRemote() {
                     {isMine && (
                       <button
                         type="button"
-                        onClick={() => handleCancelReservation(item.queue_id)}
+                        onClick={() => handleCancelReservation(item)}
                         className="shrink-0 px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
                         title="Cancel your reservation"
                       >

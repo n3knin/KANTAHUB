@@ -6,9 +6,9 @@
 
 ## 1. Current Phase & Active Step
 
-- **Current Phase:** Phase 3 — Web Clients (REST Wired)
-- **Active Step:** Goal 3.4 built (`roomApi.ts` + `songApi.ts` wired to `/rooms` & `/songs`) — verify live against backend, then Goal 3.5 wires Socket.io
-- **Next Approved Task (Pending Permission):** Goal 3.5 — Wire Socket.io real-time sync (`socket.io-client` + `socketClient.ts`) across Host TV & Guest Remote
+- **Current Phase:** Phase 3 Complete — Ready for Phase 4 (Docker & AWS Cloud Deployment)
+- **Active Step:** Goal 3.5 built (`socketClient.ts` + live Socket.io sync on `HostView` & `GuestRemote`) — install `socket.io-client` in `frontend/` and test live multi-device sync
+- **Next Approved Task (Pending Permission):** Phase 4 Step 1 — Multi-stage `Dockerfile`s for `backend/` & `frontend/` + Nginx config + full `docker-compose.yml`
 
 ---
 
@@ -63,7 +63,7 @@
 - [x] **Goal 3.2:** Add mock data (`mockData.ts`) & build Host TV view (`/host`: YouTube player, QR code, Now Singing banner, Play/Pause/Next, FIFO ticker)
 - [x] **Goal 3.3:** Build Guest Mobile Remote (`/join/:code`: nickname `localStorage`, search, Reserve, Cancel own song, Vote Skip, FX buttons)
 - [x] **Goal 3.4:** Wire REST API (`/songs` & `/rooms`) to `localhost:4000`
-- [ ] **Goal 3.5:** Wire Socket.io real-time sync (`socket.io-client`) across TV & phones over Wi-Fi
+- [x] **Goal 3.5:** Wire Socket.io real-time sync (`socket.io-client`) across TV & phones over Wi-Fi
 
 ### Phase 4: Cloud & DevOps Deployment (Docker $\to$ AWS EC2)
 

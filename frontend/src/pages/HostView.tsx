@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ListMusic,
@@ -12,11 +12,30 @@ import {
   Users,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
+  X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import { createRoom, verifyRoom } from "../api/roomApi";
 import { searchSongs } from "../api/songApi";
+import {
+  connectAndJoinRoom,
+  disconnectSocket,
+  emitCancelReservation,
+  emitHostAction,
+  emitReserveSong,
+  emitTriggerFx,
+  onNowPlaying,
+  onPlaySoundFx,
+  onQueueUpdated,
+  onRoomError,
+  onRoomStats,
+  onRoomSync,
+  onSocketConnect,
+  onSocketDisconnect,
+} from "../api/socketClient";
 import {
   MOCK_SONGS,
   type QueuedSong,
@@ -83,9 +102,10 @@ function playSynthFx(effect: SoundEffect): void {
 
 export default function HostView() {
   const [roomCode, setRoomCode] = useState<string>("");
-  const [, setHostToken] = useState<string>("");
+  const [hostToken, setHostToken] = useState<string>("");
   const [roomLoading, setRoomLoading] = useState<boolean>(true);
   const [roomError, setRoomError] = useState<string | null>(null);
+  const [socketConnected, setSocketConnected] = useState<boolean>(false);
 
   const [catalogSongs, setCatalogSongs] = useState<Song[]>(MOCK_SONGS);
   const [currentSong, setCurrentSong] = useState<QueuedSong | null>(null);
@@ -93,10 +113,13 @@ export default function HostView() {
   const [isPlaying, setIsPlaying] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [activeFx, setActiveFx] = useState<SoundEffect | null>(null);
-  const [activeUsers] = useState(1);
+  const [activeUsers, setActiveUsers] = useState(1);
+  const [skipCount, setSkipCount] = useState(0);
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const fxTimerRef = useRef<number | null>(null);
+  const audioEnabledRef = useRef(audioEnabled);
+  audioEnabledRef.current = audioEnabled;
 
   async function initHostRoom(forceNew = false) {
     setRoomLoading(true);
@@ -138,6 +161,7 @@ export default function HostView() {
       setHostToken(created.host_token);
       setCurrentSong(null);
       setQueue([]);
+      setSkipCount(0);
     } catch (err) {
       setRoomError(
         (err as Error).message ||
@@ -159,37 +183,145 @@ export default function HostView() {
       });
   }, []);
 
+  const triggerFxDisplay = useCallback((effect: SoundEffect) => {
+    setActiveFx(effect);
+    if (audioEnabledRef.current) {
+      playSynthFx(effect);
+    }
+    if (fxTimerRef.current) {
+      window.clearTimeout(fxTimerRef.current);
+    }
+    fxTimerRef.current = window.setTimeout(() => setActiveFx(null), 2200);
+  }, []);
+
+  // Connect to Socket.io as Host once roomCode + hostToken exist
+  useEffect(() => {
+    if (!roomCode || !hostToken) return;
+
+    const joinAsHost = () => {
+      setSocketConnected(true);
+      connectAndJoinRoom({
+        room_code: roomCode,
+        user_name: "Host TV",
+        role: "host",
+        host_token: hostToken,
+      });
+    };
+
+    const offConnect = onSocketConnect(joinAsHost);
+    const offDisconnect = onSocketDisconnect(() => setSocketConnected(false));
+
+    const offSync = onRoomSync((data) => {
+      setCurrentSong(data.current_song);
+      setIsPlaying(data.is_playing);
+      setQueue(data.queue);
+      setActiveUsers(data.active_users);
+      setSkipCount(data.skip_count);
+    });
+
+    const offNowPlaying = onNowPlaying((data) => {
+      setCurrentSong(data.current_song);
+      setIsPlaying(data.is_playing);
+      setSkipCount(0);
+    });
+
+    const offQueueUpdated = onQueueUpdated((data) => {
+      setQueue(data.queue);
+    });
+
+    const offStats = onRoomStats((data) => {
+      setActiveUsers(data.active_users);
+      setSkipCount(data.skip_count);
+    });
+
+    const offFx = onPlaySoundFx((data) => {
+      triggerFxDisplay(data.effect);
+    });
+
+    const offErr = onRoomError((data) => {
+      setRoomError(data.message);
+    });
+
+    joinAsHost();
+
+    return () => {
+      offConnect();
+      offDisconnect();
+      offSync();
+      offNowPlaying();
+      offQueueUpdated();
+      offStats();
+      offFx();
+      offErr();
+      disconnectSocket();
+      setSocketConnected(false);
+    };
+  }, [roomCode, hostToken, triggerFxDisplay]);
+
+  // Sync YouTube iframe playback whenever isPlaying changes
+  useEffect(() => {
+    if (!currentSong) return;
+    iframeRef.current?.contentWindow?.postMessage(
+      JSON.stringify({
+        event: "command",
+        func: isPlaying ? "playVideo" : "pauseVideo",
+        args: "",
+      }),
+      "*"
+    );
+  }, [isPlaying, currentSong]);
+
+  // Listen for YouTube video end (playerState === 0) to auto-advance FIFO queue
+  useEffect(() => {
+    if (!roomCode || !hostToken || !currentSong) return;
+
+    function handleMessage(event: MessageEvent) {
+      if (typeof event.data !== "string") return;
+      try {
+        const msg = JSON.parse(event.data) as {
+          event?: string;
+          info?: number;
+        };
+        if (msg.event === "onStateChange" && msg.info === 0) {
+          emitHostAction({
+            room_code: roomCode,
+            host_token: hostToken,
+            action: "next",
+          });
+        }
+      } catch {
+        // Ignore non-JSON postMessages
+      }
+    }
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [roomCode, hostToken, currentSong]);
+
   const joinUrl = roomCode
     ? `${window.location.origin}/join/${roomCode}`
     : window.location.origin;
 
-  function sendYouTubeCommand(func: "playVideo" | "pauseVideo") {
-    iframeRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: "command", func, args: "" }),
-      "*"
-    );
-  }
-
   function handleTogglePlay() {
-    if (!currentSong) return;
-    const next = !isPlaying;
-    setIsPlaying(next);
-    sendYouTubeCommand(next ? "playVideo" : "pauseVideo");
+    if (!currentSong || !roomCode || !hostToken) return;
+    emitHostAction({
+      room_code: roomCode,
+      host_token: hostToken,
+      action: isPlaying ? "pause" : "play",
+    });
   }
 
   function handleNextSong() {
-    if (queue.length === 0) {
-      setCurrentSong(null);
-      setIsPlaying(false);
-      return;
-    }
-    const [nextUp, ...rest] = queue;
-    setCurrentSong(nextUp);
-    setQueue(rest);
-    setIsPlaying(true);
+    if (!roomCode || !hostToken) return;
+    emitHostAction({
+      room_code: roomCode,
+      host_token: hostToken,
+      action: "next",
+    });
   }
 
   function handleSimulateReserve() {
+    if (!roomCode) return;
     const playable = catalogSongs.filter(
       (s) => !s.youtube_video_id.startsWith("TBD_")
     );
@@ -200,41 +332,35 @@ export default function HostView() {
     const singers = ["Mark", "Ana", "Lito", "Nino"];
     const singer = singers[Math.floor(Math.random() * singers.length)];
 
-    const newItem: QueuedSong = {
-      queue_id: `local-q-${Date.now()}`,
+    emitReserveSong({
+      room_code: roomCode,
       song_id: sample.id,
-      title: sample.title,
-      artist: sample.artist,
       singer,
-      guest_id: `guest-${singer.toLowerCase()}`,
-      youtube_video_id: sample.youtube_video_id,
-      reserved_at: Date.now(),
-    };
+      guest_id: `host-sim-${singer.toLowerCase()}`,
+    });
+  }
 
-    if (!currentSong) {
-      setCurrentSong(newItem);
-      setIsPlaying(true);
-      return;
-    }
-    setQueue((prev) => [...prev, newItem]);
+  function handleHostRemoveQueued(queueId: string) {
+    if (!roomCode || !hostToken) return;
+    emitCancelReservation({
+      room_code: roomCode,
+      queue_id: queueId,
+      host_token: hostToken,
+    });
   }
 
   function handleTriggerFx(effect: SoundEffect) {
-    setActiveFx(effect);
-    if (audioEnabled) {
-      playSynthFx(effect);
-    }
-    if (fxTimerRef.current) {
-      window.clearTimeout(fxTimerRef.current);
-    }
-    fxTimerRef.current = window.setTimeout(() => setActiveFx(null), 2200);
+    if (!roomCode) return;
+    emitTriggerFx({ room_code: roomCode, effect });
   }
 
   if (roomLoading) {
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center gap-3 px-4">
         <Mic2 className="w-10 h-10 text-fuchsia-400 animate-pulse" />
-        <p className="text-sm text-zinc-400">Creating party room in PostgreSQL + Redis...</p>
+        <p className="text-sm text-zinc-400">
+          Creating party room in PostgreSQL + Redis...
+        </p>
       </div>
     );
   }
@@ -242,7 +368,7 @@ export default function HostView() {
   if (roomError) {
     return (
       <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <h1 className="text-xl font-bold text-rose-400">Backend Connection Needed</h1>
+        <h1 className="text-xl font-bold text-rose-400">Room Connection Error</h1>
         <p className="text-sm text-zinc-400 max-w-md">{roomError}</p>
         <div className="flex gap-3">
           <Link
@@ -253,10 +379,10 @@ export default function HostView() {
           </Link>
           <button
             type="button"
-            onClick={() => void initHostRoom(false)}
+            onClick={() => void initHostRoom(true)}
             className="px-4 py-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-sm font-semibold cursor-pointer"
           >
-            Retry
+            Create Fresh Room
           </button>
         </div>
       </div>
@@ -289,8 +415,24 @@ export default function HostView() {
               Kanta<span className="text-fuchsia-400">Hub</span>
             </span>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
-            REST Connected (Goal 3.4)
+          <span
+            className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${
+              socketConnected
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                : "bg-amber-500/10 border-amber-500/30 text-amber-300"
+            }`}
+          >
+            {socketConnected ? (
+              <>
+                <Wifi className="w-3.5 h-3.5" />
+                Live Sync
+              </>
+            ) : (
+              <>
+                <WifiOff className="w-3.5 h-3.5" />
+                Connecting...
+              </>
+            )}
           </span>
         </div>
 
@@ -348,10 +490,16 @@ export default function HostView() {
                 <iframe
                   ref={iframeRef}
                   key={currentSong.queue_id}
-                  src={`https://www.youtube.com/embed/${currentSong.youtube_video_id}?autoplay=1&enablejsapi=1&rel=0`}
+                  src={`https://www.youtube.com/embed/${currentSong.youtube_video_id}?autoplay=1&enablejsapi=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
                   title={`${currentSong.title} Karaoke`}
                   allow="autoplay; encrypted-media; picture-in-picture"
                   allowFullScreen
+                  onLoad={() => {
+                    iframeRef.current?.contentWindow?.postMessage(
+                      JSON.stringify({ event: "listening", id: 1 }),
+                      "*"
+                    );
+                  }}
                   className="w-full h-full border-0"
                 />
                 {!isPlaying && (
@@ -364,12 +512,10 @@ export default function HostView() {
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 space-y-3">
                 <Sparkles className="w-12 h-12 text-fuchsia-400/80" />
-                <h2 className="text-2xl font-bold">Room {roomCode} Is Ready!</h2>
+                <h2 className="text-2xl font-bold">Room {roomCode} Is Live!</h2>
                 <p className="text-sm text-zinc-400 max-w-md">
-                  Room saved in PostgreSQL + Redis! Live Socket.io sync comes in{" "}
-                  <span className="text-fuchsia-300 font-medium">Goal 3.5</span>—for now, click{" "}
-                  <span className="text-cyan-300 font-medium">Simulate Guest Reserve</span>{" "}
-                  to test playback from your seeded songbook.
+                  Scan the QR code on your phone to reserve a song—it will start
+                  playing right here automatically!
                 </p>
               </div>
             )}
@@ -378,8 +524,13 @@ export default function HostView() {
           {/* Now Singing Banner & Host Playback Controls */}
           <div className="rounded-2xl bg-zinc-900/90 border border-zinc-800 p-4 flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1 min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-wider text-fuchsia-400">
-                {currentSong ? "Now Singing" : "Waiting for Singer"}
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-fuchsia-400">
+                <span>{currentSong ? "Now Singing" : "Waiting for Singer"}</span>
+                {currentSong && skipCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 normal-case">
+                    {skipCount} skip vote{skipCount > 1 ? "s" : ""}
+                  </span>
+                )}
               </div>
               {currentSong ? (
                 <>
@@ -467,7 +618,7 @@ export default function HostView() {
               className="w-full py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              Simulate Guest Reserve (DB Songbook)
+              Test Live Reserve (via Socket.io)
             </button>
           </div>
 
@@ -475,7 +626,7 @@ export default function HostView() {
           <div className="rounded-2xl bg-zinc-900/90 border border-zinc-800 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Soundboard FX Preview
+                Soundboard FX Test
               </span>
               <span className="text-xs text-zinc-500">TV Speakers</span>
             </div>
@@ -501,7 +652,7 @@ export default function HostView() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
             <ListMusic className="w-4 h-4 text-cyan-400" />
-            <span>Up Next — FIFO Reservation Queue ({queue.length})</span>
+            <span>Up Next — Redis FIFO Queue ({queue.length})</span>
           </div>
           <span className="text-xs text-zinc-500">First-Come, First-Served</span>
         </div>
@@ -529,7 +680,17 @@ export default function HostView() {
                   >
                     #{idx + 1} {idx === 0 ? "• NEXT" : ""}
                   </span>
-                  <span className="text-cyan-300 font-medium">{item.singer}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-cyan-300 font-medium">{item.singer}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleHostRemoveQueued(item.queue_id)}
+                      className="text-zinc-500 hover:text-rose-400 transition cursor-pointer"
+                      title="Remove from queue (Host)"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
                 <div className="font-semibold text-sm truncate mt-0.5">
                   {item.title}

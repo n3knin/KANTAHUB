@@ -65,7 +65,8 @@ KANTAHUB/
 │       ├── App.tsx              [EXISTS] React Router (/, /host -> HostView, /join/:code -> GuestRemote)
 │       ├── api/                 [EXISTS]
 │       │   ├── roomApi.ts       [EXISTS] REST helpers (POST /rooms/create, GET /rooms/:code/verify)
-│       │   └── songApi.ts       [EXISTS] REST helper (GET /songs?search=...)
+│       │   ├── songApi.ts       [EXISTS] REST helper (GET /songs?search=...)
+│       │   └── socketClient.ts  [EXISTS] Socket.io client emitters & listeners (/socket.io -> :4000)
 │       ├── data/                [EXISTS]
 │       │   └── mockData.ts      [EXISTS] Shared song/queue TypeScript types & fallback sample songs
 │       └── pages/
